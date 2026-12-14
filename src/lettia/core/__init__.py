@@ -5,6 +5,7 @@ Does not know the contract layer.
 
 from lettia.core.app import App, Group
 from lettia.core.asgi import ASGIApp, Message, Receive, Scope, Send
+from lettia.core.asgi_middleware import from_asgi_middleware
 from lettia.core.context import Context
 from lettia.core.errors import (
     ClientDisconnect,
@@ -62,5 +63,6 @@ __all__ = [
     "WebSocketError",
     "WebSocketHandler",
     "WebSocketState",
+    "from_asgi_middleware",
     "problem_response",
 ]

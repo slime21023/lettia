@@ -100,6 +100,15 @@ Docs: `docs/core.md` "App"; `docs/core.md` "Cookies"; `docs/core.md` "Watching f
 - [ ] CORE-ASGI-07: `after_send` runs once after response completion and stream close (including `HEAD`, 204, and streams), is skipped on send/stream/disconnect/cancel failures, logs `Exception` without altering the sent response, and propagates `BaseException`. Evidence: `tests/unit/test_asgi.py::test_asgi_calls_after_send_once_the_response_is_complete`, `tests/unit/test_asgi.py::test_asgi_skips_after_send_when_the_response_does_not_complete`, `tests/unit/test_asgi.py::test_asgi_skips_after_send_when_the_request_is_cancelled_while_sending`, `tests/unit/test_asgi.py::test_asgi_logs_a_failing_after_send_and_keeps_the_sent_response`, `tests/unit/test_asgi.py::test_asgi_does_not_swallow_a_base_exception_from_after_send`
 - [ ] CORE-ASGI-08: `run_lifespan` drives `lifespan.startup.complete`/`.failed` and `lifespan.shutdown.complete`/`.failed`, and the module exports `ASGIApp`, `Message`, `Receive`, `Scope`, and `Send`. Evidence: `tests/unit/test_asgi.py::test_run_lifespan_sends_complete_messages_when_start_and_stop_succeed`, `tests/unit/test_asgi.py::test_run_lifespan_stops_and_sends_failed_when_start_returns_message`, `tests/unit/test_app.py::test_lifespan_shutdown_failure_still_runs_the_other_hooks`
 
+### `src/lettia/core/asgi_middleware.py`
+
+Responsibility: Adapter to run standard ASGI 3.0 middleware inside Lettia's middleware stack.
+
+Docs: `docs/core.md` "Using ASGI middleware inside `app.use()` and groups"
+
+- [ ] CORE-ASGI-MIDDLEWARE-01: `from_asgi_middleware` adapts ASGI 3.0 middleware classes and factories for `app.use()`, `Group`, and contract `mount(middleware=...)`, rejects non-callables with `TypeError`, and type-checks across all three checkers. Evidence: `tests/integration/test_asgi_middleware.py::test_from_asgi_middleware_works_in_app_group_and_contract_mount`, `tests/integration/test_asgi_middleware.py::test_from_asgi_middleware_rejects_non_callable`, `tests/typing/positive/pos_asgi_middleware.py`
+- [ ] CORE-ASGI-MIDDLEWARE-02: `from_asgi_middleware` preserves cached/wrapped request bodies, in-place `scope["headers"]` mutations, multi-valued `Set-Cookie` headers, non-buffered streaming (`EventStream` + `watch_disconnect=True` cleanup on disconnect), `after_send`/short-circuiting, per-layer error conversion for outer middleware, and `ClientDisconnect` propagation. Evidence: `tests/integration/test_asgi_middleware.py::test_from_asgi_middleware_preserves_body_headers_and_multi_set_cookie`, `tests/integration/test_asgi_middleware.py::test_from_asgi_middleware_streams_sse_and_closes_on_disconnect`, `tests/integration/test_asgi_middleware.py::test_from_asgi_middleware_preserves_after_send_and_short_circuit`, `tests/integration/test_asgi_middleware.py::test_from_asgi_middleware_converts_errors_for_outer_middleware`
+
 ### `src/lettia/core/context.py`
 
 Responsibility: Per-request state handed to every handler, with the response helpers.

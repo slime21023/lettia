@@ -592,6 +592,24 @@ uvicorn main:application
 - Behind a reverse proxy the proxy usually terminates TLS and checks the host; do the redirect or the check there instead, and tell the server which proxies to trust (for uvicorn `--proxy-headers` and `--forwarded-allow-ips`).
 - `TestClient` accepts any ASGI 3.0 application, including `app` wrapped in ASGI middleware, and runs its lifespan around the block (pass `lifespan=False` for apps without lifespan support).
 
+### Using ASGI middleware inside `app.use()` and groups
+
+When an ASGI 3.0 middleware only applies to one `Group`, route, or contract operation (`mount(middleware=...)`), wrap it with `from_asgi_middleware` from `lettia.core`:
+
+```python
+from starlette.middleware.gzip import GZipMiddleware
+from lettia.core import from_asgi_middleware
+
+gzip = from_asgi_middleware(GZipMiddleware, minimum_size=500)
+app.group("/v1", gzip).mount(service)
+# or per operation:
+app.mount(service, middleware={UsersApi.list_users: [gzip]})
+```
+
+- `middleware_factory` is called once per wrapped handler at `app.build()` time with `(inner_asgi, *args, **kwargs)`, so both middleware classes and one-argument factories work.
+- The adapter bridges request bodies (cached or streamed), multi-valued headers, streamed response bodies without full buffering (including `EventStream` with `watch_disconnect=True`), `after_send`, `ClientDisconnect`, and per-layer error conversion so outer Lettia middleware still receives a `Response`.
+- **When to wrap `App` directly instead.** If the middleware applies to the entire application (for example global compression, trusted host checks, or tracing), wrapping `application = SomeMiddleware(app)` avoids the per-request ASGI bridge task and has lower overhead.
+
 ### Mounting sub-ASGI apps
 
 To serve another ASGI 3.0 application (such as Prometheus `/metrics`, a GraphQL server, or an existing Starlette/FastAPI app) under a path prefix, use `mount_asgi` on an `App` or a `Group`:
