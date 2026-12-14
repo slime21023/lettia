@@ -7,7 +7,7 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import dataclass
 from typing import cast
 
-from lettia.core.asgi import ASGIApp, Receive, Scope, Send, asgi_app, run_lifespan
+from lettia.core.asgi import Receive, Scope, Send, asgi_app, run_lifespan
 from lettia.core.context import Context
 from lettia.core.errors import ClientDisconnect, HTTPError, StartupError
 from lettia.core.handler import Handler, Middleware, WebSocketHandler
@@ -21,6 +21,7 @@ from lettia.core.websocket import WebSocket, WebSocketDisconnect, WebSocketState
 type Hook = Callable[[], Awaitable[None]]
 type StartupCheck = Callable[[], Iterable[str]]
 type LifespanContext = Callable[[], AbstractAsyncContextManager[object]]
+type _ScopeHandler = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 logger = logging.getLogger("lettia")
 
@@ -236,8 +237,8 @@ class App(_Routes):
         self._shutdown: list[Hook] = []
         self._lifespans: list[LifespanContext] = []
         self._open_contexts: AsyncExitStack | None = None
-        self._http: ASGIApp | None = None
-        self._ws: ASGIApp | None = None
+        self._http: _ScopeHandler | None = None
+        self._ws: _ScopeHandler | None = None
         self._not_allowed: dict[str, Handler] = {}
 
     # --- registration ---------------------------------------------------
@@ -336,19 +337,19 @@ class App(_Routes):
         """Run the startup checks and assemble every chain; idempotent."""
         self._built_http()
 
-    def _built_http(self) -> ASGIApp:
+    def _built_http(self) -> _ScopeHandler:
         if self._http is None:
             self._http, self._ws = self._assemble()
             self._registry.built = True
         return self._http
 
-    def _built_ws(self) -> ASGIApp:
+    def _built_ws(self) -> _ScopeHandler:
         if self._ws is None:
             self._http, self._ws = self._assemble()
             self._registry.built = True
         return self._ws
 
-    def _assemble(self) -> tuple[ASGIApp, ASGIApp]:
+    def _assemble(self) -> tuple[_ScopeHandler, _ScopeHandler]:
         problems = list(self._registry.problems)
         for check in self._registry.checks:
             problems.extend(check())
@@ -531,7 +532,7 @@ def _can_deny(scope: Scope) -> bool:
     return "websocket.http.response" in scope.get("extensions", {})
 
 
-def _websocket_app(router: Router) -> ASGIApp:
+def _websocket_app(router: Router) -> _ScopeHandler:
     async def websocket_app(scope: Scope, receive: Receive, send: Send) -> None:
         raw_path = scope.get("raw_path")
         if raw_path is None:

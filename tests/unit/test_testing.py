@@ -211,3 +211,98 @@ async def test_test_client_supports_pure_core_app() -> None:
 
     assert res.status_code == 200
     assert res.text == "pong"
+
+
+async def test_test_client_accepts_wrapped_app_for_http_websocket_and_lifespan() -> (
+    None
+):
+    from collections.abc import MutableMapping
+    from typing import Any
+
+    from starlette.middleware.gzip import GZipMiddleware
+
+    from lettia.core import ASGIApp, Receive, Send, WebSocket
+
+    log: list[str] = []
+    app = build_app(log)
+
+    async def ws_echo(ws: WebSocket) -> None:
+        await ws.accept()
+        msg = await ws.receive_text()
+        await ws.send_text(f"echo:{msg}")
+        await ws.close()
+
+    app.websocket("/ws", ws_echo)
+
+    def add_header(inner: ASGIApp) -> ASGIApp:
+        async def wrapper(
+            scope: MutableMapping[str, Any], receive: Receive, send: Send
+        ) -> None:
+            async def wrapped_send(message: MutableMapping[str, Any]) -> None:
+                if message["type"] == "http.response.start":
+                    headers = list(message.get("headers", ()))
+                    headers.append((b"x-wrapped", b"yes"))
+                    message = {**message, "headers": headers}
+                await send(message)
+
+            await inner(scope, receive, wrapped_send)
+
+        return wrapper
+
+    wrapped: ASGIApp = GZipMiddleware(add_header(app), minimum_size=10)
+
+    async with TestClient(wrapped) as client:
+        log.append("request")
+        res = await client.get("/items/21")
+        assert res.status_code == 200
+        assert res.json() == 42
+        assert res.headers["x-wrapped"] == "yes"
+
+        async with client.websocket_connect("/ws") as ws:
+            assert ws.accepted
+            await ws.send_text("hi")
+            assert await ws.receive_text() == "echo:hi"
+
+    assert log == ["startup", "request", "shutdown"]
+
+
+async def test_test_client_surfaces_startup_problems_for_wrapped_app() -> None:
+    from starlette.middleware.gzip import GZipMiddleware
+
+    app = App()
+    app.get("no-slash", None)  # type: ignore[arg-type]
+    wrapped = GZipMiddleware(app)
+
+    with pytest.raises(RuntimeError, match="no-slash"):
+        async with TestClient(wrapped):
+            pass
+
+
+async def test_test_client_can_disable_lifespan_for_third_party_asgi_apps() -> None:
+    from collections.abc import MutableMapping
+    from typing import Any
+
+    from lettia.core import Receive, Send
+
+    seen_scopes: list[str] = []
+
+    async def plain_asgi(
+        scope: MutableMapping[str, Any], receive: Receive, send: Send
+    ) -> None:
+        seen_scopes.append(scope["type"])
+        if scope["type"] != "http":
+            raise AssertionError("lifespan should not be called")
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [(b"content-type", b"text/plain")],
+            }
+        )
+        await send({"type": "http.response.body", "body": b"raw", "more_body": False})
+
+    async with TestClient(plain_asgi, lifespan=False) as client:
+        res = await client.get("/anything")
+
+    assert (res.status_code, res.text) == (200, "raw")
+    assert seen_scopes == ["http"]

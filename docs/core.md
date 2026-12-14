@@ -588,7 +588,7 @@ uvicorn main:application
 - Serve `application`, not `app`. The lifespan scope passes through, so the startup checks still run.
 - Starlette's `GZipMiddleware` skips `text/event-stream` by default, which an SSE stream needs: compressing it would hold the events back. Keep that exclusion with any other compressor.
 - Behind a reverse proxy the proxy usually terminates TLS and checks the host; do the redirect or the check there instead, and tell the server which proxies to trust (for uvicorn `--proxy-headers` and `--forwarded-allow-ips`).
-- `TestClient` takes the `App` itself, so tests exercise `app`, not the wrapper.
+- `TestClient` accepts any ASGI 3.0 application, including `app` wrapped in ASGI middleware, and runs its lifespan around the block (pass `lifespan=False` for apps without lifespan support).
 
 ## See also
 

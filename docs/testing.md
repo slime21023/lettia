@@ -97,21 +97,27 @@ HTTP response. To test encoding, status codes or decoding, go through
 ## `TestClient`
 
 ```python
-TestClient(app, *, base_url="http://testserver", **options)
+TestClient(app, *, base_url="http://testserver", root_path="", lifespan=True, **options)
 ```
 
-`app` is a `lettia.App` or a `lettia.core.App`. Extra `options` go to
-`httpx.AsyncClient`. The class sets `__test__ = False` so pytest does not try
+`app` is a `lettia.App`, a `lettia.core.App`, or any ASGI 3.0 application (for
+example an `App` wrapped in third-party ASGI middleware such as Starlette's
+`GZipMiddleware`). Extra `options` go to `httpx.AsyncClient`. Pass
+`lifespan=False` when testing a third-party ASGI app that does not implement
+the lifespan protocol. The class sets `__test__ = False` so pytest does not try
 to collect it.
 
 Use it as an async context manager:
 
-- On entry it calls `app.build()`, so startup checks run and a failure raises
-  `lettia.core.errors.StartupError` (with `.problems`) right there. It then
-  drives the ASGI lifespan: `app.lifespan(...)` contexts are entered in order,
-  then startup hooks run. A failing startup hook raises out of the `async with`.
-- On exit, shutdown hooks run and lifespan contexts are closed, even if the
-  block raised.
+- On entry (when `lifespan=True`), an unwrapped Lettia `App` calls `app.build()`,
+  so startup checks run and a failure raises `lettia.core.errors.StartupError`
+  (with `.problems`) right there. `TestClient` then drives the ASGI lifespan:
+  `app.lifespan(...)` contexts are entered in order, then startup hooks run.
+  For an `App` wrapped in ASGI middleware, the lifespan startup runs `build()`
+  and surfaces startup problems as a `RuntimeError`. A failing startup hook
+  raises out of the `async with`.
+- On exit (when `lifespan=True`), shutdown hooks run and lifespan contexts are
+  closed, even if the block raised.
 
 Requests are the `httpx.AsyncClient` methods (`get`, `post`, `put`, `patch`,
 `delete`, `request`, ...) with the usual keyword arguments (`headers`,

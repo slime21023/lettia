@@ -16,7 +16,8 @@ type Scope = Mapping[str, Any]
 type Message = MutableMapping[str, Any]
 type Receive = Callable[[], Awaitable[Message]]
 type Send = Callable[[Message], Awaitable[None]]
-type ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
+type ASGIApp = Callable[[MutableMapping[str, Any], Receive, Send], Awaitable[None]]
+type _ReadOnlyASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 type LifespanStep = Callable[[], Awaitable[str | None]]
 
 logger = logging.getLogger("lettia")
@@ -28,7 +29,7 @@ def asgi_app(
     max_body_size: int | None = DEFAULT_MAX_BODY_SIZE,
     context_class: type[Context] = Context,
     allowed_hosts: HostPolicy | None = None,
-) -> ASGIApp:
+) -> _ReadOnlyASGIApp:
     """Wrap ``handler`` as an ASGI application for HTTP requests.
 
     Errors raised by the handler propagate: converting them to responses is the

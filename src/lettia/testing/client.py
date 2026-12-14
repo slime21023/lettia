@@ -10,13 +10,19 @@ from typing import Any, Self, cast, overload, override
 import httpx
 import msgspec
 
-from lettia.core import App, Message, WebSocketDisconnect
+from lettia.core import App, ASGIApp, Message, Receive, Send, WebSocketDisconnect
+
+
+async def _run_asgi(
+    app: ASGIApp, scope: dict[str, Any], receive: Receive, send: Send
+) -> None:
+    await app(scope, receive, send)
 
 
 class _Lifespan:
     """Drives the ASGI lifespan protocol of an app from the outside."""
 
-    def __init__(self, app: App) -> None:
+    def __init__(self, app: ASGIApp) -> None:
         self._app = app
         self._to_app: asyncio.Queue[Message] = asyncio.Queue()
         self._from_app: asyncio.Queue[Message] = asyncio.Queue()
@@ -24,7 +30,8 @@ class _Lifespan:
 
     async def start(self) -> None:
         self._task = asyncio.create_task(
-            self._app(
+            _run_asgi(
+                self._app,
                 {"type": "lifespan", "asgi": {"version": "3.0"}},
                 self._to_app.get,
                 self._from_app.put,
@@ -65,16 +72,18 @@ class WebSocketTestSession:
 
     def __init__(
         self,
-        app: App,
+        app: ASGIApp,
         path: str,
         *,
         headers: Mapping[str, str] | Sequence[tuple[str, str]] | None = None,
         subprotocols: Sequence[str] = (),
+        root_path: str = "",
     ) -> None:
         self._app = app
         self._path = path
         self._headers = headers
         self._subprotocols = list(subprotocols)
+        self._root_path = root_path
         self._to_app: asyncio.Queue[Message] = asyncio.Queue()
         self._from_app: asyncio.Queue[Message] = asyncio.Queue()
         self._task: asyncio.Task[None] | None = None
@@ -106,6 +115,7 @@ class WebSocketTestSession:
             "asgi": {"version": "3.0", "spec_version": "2.3"},
             "http_version": "1.1",
             "scheme": "ws",
+            "root_path": self._root_path,
             "path": path,
             "raw_path": path.encode("ascii"),
             "query_string": query_string,
@@ -117,7 +127,7 @@ class WebSocketTestSession:
         }
 
         self._task = asyncio.create_task(
-            self._app(scope, self._to_app.get, self._from_app.put)
+            _run_asgi(self._app, scope, self._to_app.get, self._from_app.put)
         )
         await self._to_app.put({"type": "websocket.connect"})
 
@@ -226,21 +236,35 @@ class WebSocketTestSession:
 
 
 class TestClient(httpx.AsyncClient):
-    """Sends requests straight to an app, with startup and shutdown around them.
+    """Sends requests straight to an ASGI app, with startup and shutdown around them.
 
-    Entering ``async with`` builds the app, so startup problems raise right
-    there, and then runs the startup hooks; leaving runs the shutdown hooks.
+    Accepts a :class:`~lettia.App`, a :class:`~lettia.core.App`, or any ASGI 3.0
+    application (such as an app wrapped in third-party ASGI middleware). Entering
+    ``async with`` runs the ASGI lifespan startup (calling ``build()`` directly
+    on an unwrapped Lettia ``App`` so ``StartupError`` preserves ``.problems``);
+    leaving runs shutdown. Pass ``lifespan=False`` for third-party ASGI apps
+    that do not implement the lifespan protocol.
     """
 
     __test__ = False  # not a test class, whatever pytest thinks of the name
 
     def __init__(
-        self, app: App, *, base_url: str = "http://testserver", **options: Any
+        self,
+        app: ASGIApp,
+        *,
+        base_url: str = "http://testserver",
+        root_path: str = "",
+        lifespan: bool = True,
+        **options: Any,
     ) -> None:
         super().__init__(
-            transport=httpx.ASGITransport(app=app), base_url=base_url, **options
+            transport=httpx.ASGITransport(app=app, root_path=root_path),
+            base_url=base_url,
+            **options,
         )
         self._lifespan = _Lifespan(app)
+        self._use_lifespan = lifespan
+        self._root_path = root_path
         self._app = app
 
     def websocket_connect(
@@ -252,17 +276,24 @@ class TestClient(httpx.AsyncClient):
     ) -> WebSocketTestSession:
         """Open an in-memory WebSocket connection to the tested app."""
         return WebSocketTestSession(
-            self._app, path, headers=headers, subprotocols=subprotocols
+            self._app,
+            path,
+            headers=headers,
+            subprotocols=subprotocols,
+            root_path=self._root_path,
         )
 
     @override
     async def __aenter__(self) -> Self:
-        self._app.build()
-        await self._lifespan.start()
+        if self._use_lifespan:
+            if isinstance(self._app, App):
+                self._app.build()
+            await self._lifespan.start()
         try:
             await super().__aenter__()
         except BaseException:
-            await self._lifespan.stop()
+            if self._use_lifespan:
+                await self._lifespan.stop()
             raise
         return self
 
@@ -276,4 +307,5 @@ class TestClient(httpx.AsyncClient):
         try:
             await super().__aexit__(exc_type, exc_value, traceback)
         finally:
-            await self._lifespan.stop()
+            if self._use_lifespan:
+                await self._lifespan.stop()

@@ -193,9 +193,8 @@ replaced at runtime. Deployment metadata (servers, contact, license) is added to
 exported file in your build.
 
 **Not scheduled.** An optional redirect for trailing slashes; mounting a sub-ASGI app
-(`Mount`); `TestClient` accepting an app wrapped in ASGI middleware (today it fails
-with an unhelpful `AttributeError`); an adapter that runs ASGI middleware inside
-`app.use(...)`; a helper for transforming streamed response bodies.
+(`Mount`); an adapter that runs ASGI middleware inside `app.use(...)`; a helper for
+transforming streamed response bodies.
 
 ## Development
 
