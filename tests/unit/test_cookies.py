@@ -125,3 +125,15 @@ def test_set_cookie_value_round_trips_through_the_request_parser() -> None:
     sent = header.split(";", 1)[0]
 
     assert parse_cookies([sent]) == {"sid": "a1-_.~=/+"}
+
+
+@pytest.mark.parametrize("bad_samesite", ["invalid", "always", ""])
+def test_set_cookie_rejects_invalid_samesite(bad_samesite: str) -> None:
+    with pytest.raises(ValueError, match="samesite"):
+        format_set_cookie("sid", "1", samesite=bad_samesite)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("bad_max_age", [True, False, 1.5, "60"])
+def test_set_cookie_rejects_bool_or_non_int_max_age(bad_max_age: object) -> None:
+    with pytest.raises(ValueError, match="max_age"):
+        format_set_cookie("sid", "1", max_age=bad_max_age)  # type: ignore[arg-type]

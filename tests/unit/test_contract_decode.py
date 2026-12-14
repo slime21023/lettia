@@ -634,3 +634,30 @@ async def test_decode_closes_uploaded_files_when_the_form_is_invalid(
     assert caught.value.status == 422
     assert [f.filename for f in closed] == ["a.png"]
     assert "_lettia.upload_files" not in c.state
+
+
+async def test_decode_multi_valued_header_list_preserves_all_occurrences() -> None:
+    class MultiHeaderReq(msgspec.Struct):
+        tags: Header[list[str]]
+
+    class MultiHeaderApi(Protocol):
+        @op.get("/tags", guard=public)
+        async def get_tags(self, c: Context[None], req: MultiHeaderReq) -> Ok[str]: ...
+
+    [operation], problems = inspect_contract(MultiHeaderApi)
+    assert problems == []
+    decode = compile_request(operation, MsgspecCodec())
+    assert decode is not None
+
+    async def empty() -> AsyncIterator[bytes]:
+        if False:
+            yield b""
+
+    req = Request(
+        method="GET",
+        path="/tags",
+        headers=[(b"tags", b"alpha"), (b"tags", b"beta"), (b"tags", b"gamma")],
+        body=empty(),
+    )
+    decoded = await decode(CoreContext(req))
+    assert decoded == MultiHeaderReq(tags=["alpha", "beta", "gamma"])

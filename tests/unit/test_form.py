@@ -399,3 +399,20 @@ async def test_parse_multipart_decodes_an_rfc5987_filename() -> None:
     _, files = await parse_form_data(req)
     assert files[0].filename == "報告.txt"
     await files[0].close()
+
+
+async def test_upload_file_stream_chunk_size_bytes_overrides_chunk_size() -> None:
+    import io
+
+    from lettia.contract.form import UploadFile
+
+    upload = UploadFile(
+        filename="data.bin",
+        content_type="application/octet-stream",
+        file=io.BytesIO(b"abcdefghij"),
+        size=10,
+    )
+    chunks = [chunk async for chunk in upload.stream(chunk_size=10, chunk_size_bytes=3)]
+    await upload.close()
+
+    assert chunks == [b"abc", b"def", b"ghi", b"j"]

@@ -89,3 +89,26 @@ def test_guard_errors_accept_response_headers(
 
     assert err.detail == "nope"
     assert err.headers == {"www-authenticate": "Bearer"}
+
+
+def test_startup_error_formats_bullet_list_and_stores_problems() -> None:
+    from lettia.core import StartupError
+
+    err = StartupError(["first problem", "second problem"])
+
+    assert err.problems == ["first problem", "second problem"]
+    assert str(err) == "startup checks failed:\n- first problem\n- second problem"
+
+
+def test_problem_response_allows_non_error_status_and_extension_keys_directly() -> None:
+    import msgspec
+
+    from lettia.core import problem_response
+
+    res = problem_response(200, "Custom", extensions={"status": 999, "extra": "ok"})
+
+    assert res.status == 200
+    assert isinstance(res.body, bytes)
+    payload = msgspec.json.decode(res.body)
+    assert payload["status"] == 999
+    assert payload["extra"] == "ok"

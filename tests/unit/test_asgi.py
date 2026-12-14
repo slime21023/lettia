@@ -824,3 +824,42 @@ async def test_asgi_watched_stream_keeps_a_body_read_by_the_handler() -> None:
     await wire.run(handler)
 
     assert (seen, wire.sent[-1]["body"]) == ([b"in"], b"")
+
+
+@pytest.mark.parametrize("status", [100, 102, 103])
+async def test_asgi_1xx_statuses_drop_body_and_content_length_without_iterating_stream(
+    status: int,
+) -> None:
+    iterated = False
+    closed = False
+
+    class TrackedStream:
+        def __aiter__(self) -> "TrackedStream":
+            return self
+
+        async def __anext__(self) -> bytes:
+            nonlocal iterated
+            iterated = True
+            raise StopAsyncIteration
+
+        async def aclose(self) -> None:
+            nonlocal closed
+            closed = True
+
+    async def handler_bytes(c: Context) -> Response:
+        return Response(status, b"ignored")
+
+    ex_bytes = await call(handler_bytes)
+    assert ex_bytes.status == status
+    assert b"content-length" not in dict(ex_bytes.headers)
+    assert ex_bytes.body == b""
+
+    async def handler_stream(c: Context) -> Response:
+        return Response(status, TrackedStream())
+
+    ex_stream = await call(handler_stream)
+    assert ex_stream.status == status
+    assert b"content-length" not in dict(ex_stream.headers)
+    assert ex_stream.body == b""
+    assert iterated is False
+    assert closed is True

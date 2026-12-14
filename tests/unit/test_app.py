@@ -1371,3 +1371,31 @@ def test_app_route_with_an_invalid_method_is_a_startup_problem() -> None:
         app.build()
 
     assert caught.value.problems == ["invalid method: 'G3T'"]
+
+
+def test_core_public_all_symbols_resolve() -> None:
+    import lettia.core as core
+
+    for name in core.__all__:
+        assert getattr(core, name) is not None, name
+
+
+def test_app_cannot_register_shutdown_websocket_or_nested_group_after_build() -> None:
+    from lettia.core import WebSocket
+
+    app = App()
+    grp = app.group("/v1")
+    app.build()
+
+    async def hook() -> None:
+        return None
+
+    async def ws_handler(ws: WebSocket) -> None:
+        return None
+
+    with pytest.raises(RuntimeError, match="already built"):
+        app.on_shutdown(hook)
+    with pytest.raises(RuntimeError, match="already built"):
+        app.websocket("/ws", ws_handler)
+    with pytest.raises(RuntimeError, match="already built"):
+        grp.group("/sub")

@@ -523,3 +523,13 @@ def test_mount_codec_overrides_the_app_codec_for_that_mount_only() -> None:
 
     app.openapi()
     assert (app_codec.schema_calls, mount_codec.schema_calls) == (1, 0)
+
+
+def test_contract_public_all_symbols_resolve() -> None:
+    import lettia.contract as contract
+
+    assert len(contract.__all__) == 37
+    for expected in ("mount", "MountTarget", "Codec", "CodecError", "GuardImpl"):
+        assert expected in contract.__all__
+    for name in contract.__all__:
+        assert getattr(contract, name) is not None, name

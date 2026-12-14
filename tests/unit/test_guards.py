@@ -315,3 +315,34 @@ def test_register_guards_reports_duplicate_implementations() -> None:
 
     assert len(target.problems) == 1
     assert "guard 'bearer' is implemented more than once" in target.problems[0]
+
+
+def test_distinct_guard_specs_with_same_name_are_isolated_by_identity() -> None:
+    from lettia.contract.mount import ContractRegistry
+
+    class DummyTarget:
+        def __init__(self) -> None:
+            self.problems: list[str] = []
+
+        def add_startup_problem(self, message: str) -> None:
+            self.problems.append(message)
+
+    first_spec = GuardSpec[str]("auth")
+    second_spec = GuardSpec[int]("auth")
+
+    async def check_one(head: RequestHead) -> str:
+        return "one"
+
+    async def check_two(head: RequestHead) -> int:
+        return 2
+
+    assert first_spec != second_spec
+    registry = ContractRegistry()
+    target: Any = DummyTarget()
+    registry.register_guards(
+        target, [first_spec.use(check_one), second_spec.use(check_two)]
+    )
+
+    assert target.problems == []
+    assert registry.guards[first_spec].spec is first_spec
+    assert registry.guards[second_spec].spec is second_spec

@@ -187,3 +187,26 @@ def test_python_dash_m_lettia_runs_the_cli(project: Path) -> None:
 
     assert done.returncode == 0, done.stderr
     assert json.loads(done.stdout)["info"]["title"] == "Ping"
+
+
+def test_cli_json_export_preserves_non_ascii_and_resolves_dotted_targets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module_file = tmp_path / "nested_target_mod.py"
+    module_file.write_text(
+        "from lettia import App\n"
+        "class Holder:\n"
+        "    app = App(title='中文標題', description='繁體中文說明')\n"
+        "holder = Holder()\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    code = main(["openapi", "export", "nested_target_mod:holder.app"])
+    captured = capsys.readouterr()
+
+    assert code == 0
+    assert "中文標題" in captured.out
+    assert "繁體中文說明" in captured.out
+    assert "\\u4e2d" not in captured.out
+    assert json.loads(captured.out)["info"]["title"] == "中文標題"

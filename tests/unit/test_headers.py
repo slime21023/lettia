@@ -133,3 +133,11 @@ def test_mutable_headers_reject_invalid_names(name: str) -> None:
 def test_mutable_headers_reject_values_outside_latin_1() -> None:
     with pytest.raises(ValueError):
         MutableHeaders().set("x-a", "日本語")
+
+
+def test_headers_contains_returns_false_for_non_str_keys() -> None:
+    headers = Headers([(b"host", b"example.com")])
+
+    assert (123 in headers) is False
+    assert (b"host" in headers) is False
+    assert (None in headers) is False

@@ -692,3 +692,30 @@ def test_stream_response_is_text_with_the_decoded_event_schema_as_extension() ->
     schemas = doc["components"]["schemas"]
     assert schemas["ServerSentEvent_Tick_"]["properties"]["data"] == ref("Tick")
     assert schemas["Tick"]["properties"]["n"] == {"type": "integer"}
+
+
+def test_openapi_omits_websocket_paths_and_uses_fallback_description_for_unlisted_status() -> (  # noqa: E501
+    None
+):
+    from typing import ClassVar
+
+    from lettia.contract.responses import Reply
+    from lettia.core import WebSocket
+
+    class CustomStatus[T](Reply):
+        status: ClassVar[int] = 299
+        body: T
+
+    class MixedApi(Protocol):
+        @op.get("/custom", guard=public)
+        async def custom(self, c: Context[None], req: None) -> CustomStatus[str]: ...
+
+        @op.websocket("/ws-chat", guard=public)
+        async def ws_chat(self, c: Context[None], ws: WebSocket) -> None: ...
+
+    doc = document(MixedApi)
+
+    assert "/ws-chat" not in doc["paths"]
+    assert operation_of(doc, "get", "/custom")["responses"]["299"]["description"] == (
+        "Response"
+    )

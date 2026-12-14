@@ -659,3 +659,43 @@ def test_inspect_stream_default_headers_report_every_problem() -> None:
     for expected in ("content-type", "content-length", "x-a", "x-field", "bad name"):
         assert expected in joined
     assert "x-nl" in joined
+
+
+def test_inspect_rejects_bare_reply_unparameterized_replies_bad_field_and_ws_wildcard() -> (  # noqa: E501
+    None
+):
+    from lettia.contract.responses import Created, NotFound, Reply
+    from lettia.core import WebSocket
+
+    class BadFieldReq(msgspec.Struct):
+        bad: Query[Annotated[str, msgspec.Meta(gt=1)]]
+
+    class BadContract(Protocol):
+        @op.get("/bare", guard=public)
+        async def bare_reply(self, c: Context[None], req: None) -> Reply: ...
+
+        @op.get("/unparam-ok", guard=public)
+        async def unparam_ok(self, c: Context[None], req: None) -> Ok: ...  # type: ignore[type-arg]
+
+        @op.post("/unparam-created", guard=public)
+        async def unparam_created(self, c: Context[None], req: None) -> Created: ...  # type: ignore[type-arg]
+
+        @op.get("/unparam-nf", guard=public)
+        async def unparam_nf(self, c: Context[None], req: None) -> NotFound: ...  # type: ignore[type-arg]
+
+        @op.post("/bad-field", guard=public)
+        async def bad_field(self, c: Context[None], req: BadFieldReq) -> Ok[str]: ...
+
+        @op.websocket("/chat/*", guard=public)
+        async def ws_wild(self, c: Context[None], ws: WebSocket) -> None: ...
+
+    _, problems = inspect_contract(BadContract)
+
+    assert len(problems) >= 6
+    joined = "\n".join(problems)
+    assert "bare_reply" in joined
+    assert "unparam_ok" in joined
+    assert "unparam_created" in joined
+    assert "unparam_nf" in joined
+    assert "bad_field" in joined
+    assert "ws_wild" in joined

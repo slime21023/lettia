@@ -340,3 +340,15 @@ async def test_encode_normal_mode_does_not_check_stream_items() -> None:
     res = stream_encoder()(EventStream[Tick](Source(bad)))
 
     assert (await drain(res.body))[-1] == b'data: {"n":"x"}\n\n'
+
+
+def test_stream_reply_base_frames_raises_type_error() -> None:
+    from lettia.contract.responses import StreamReply
+
+    async def empty() -> AsyncIterator[int]:
+        if False:
+            yield 0
+
+    reply = StreamReply[int](empty())
+    with pytest.raises(TypeError, match="frames"):
+        reply.frames(lambda x: str(x).encode())

@@ -189,3 +189,93 @@ async def test_access_log_records_499_and_reraises_on_client_disconnect(
 
     [record] = records(caplog)
     assert attr(record, "status") == 499
+    assert attr(record, "client") is None
+
+
+async def test_access_log_records_499_on_app_request_body_disconnect(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import asyncio
+    from collections.abc import AsyncIterator
+    from typing import Any
+
+    from lettia.core import App, Message
+
+    app = App()
+    app.use(access_log())
+
+    async def read_body(c: Context) -> Response:
+        _ = await c.request.body()
+        return c.text(200, "ok")
+
+    async def stream_handler(c: Context) -> Response:
+        async def gen() -> AsyncIterator[bytes]:
+            yield b"hello"
+            await asyncio.sleep(60)
+
+        return Response(200, gen(), watch_disconnect=True)
+
+    app.post("/upload", read_body)
+    app.get("/stream", stream_handler)
+
+    async def disconnect_receive() -> Message:
+        return {"type": "http.disconnect"}
+
+    async def send(message: Message) -> None:
+        return None
+
+    scope_upload: dict[str, Any] = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/upload",
+        "raw_path": b"/upload",
+        "query_string": b"",
+        "headers": [],
+    }
+    with caplog.at_level(logging.INFO, logger=LOGGER):
+        await app(scope_upload, disconnect_receive, send)
+
+    [record] = records(caplog)
+    assert attr(record, "status") == 499
+    assert attr(record, "path") == "/upload"
+
+    # A watched streaming response logs its produced 200 status before streaming starts.
+    caplog.clear()
+    scope_stream: dict[str, Any] = {
+        **scope_upload,
+        "method": "GET",
+        "path": "/stream",
+        "raw_path": b"/stream",
+    }
+    with caplog.at_level(logging.INFO, logger=LOGGER):
+        await app(scope_stream, disconnect_receive, send)
+
+    [stream_record] = records(caplog)
+    assert attr(stream_record, "status") == 200
+    assert attr(stream_record, "path") == "/stream"
+
+
+async def test_access_log_records_500_and_reraises_escaping_exception(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from collections.abc import AsyncIterator
+
+    async def empty() -> AsyncIterator[bytes]:
+        if False:
+            yield b""
+
+    async def broken(c: Context) -> Response:
+        raise RuntimeError("boom")
+
+    c = Context(Request(method="GET", path="/err", body=empty()))
+
+    with caplog.at_level(logging.INFO, logger=LOGGER):
+        with pytest.raises(RuntimeError, match="boom"):
+            await access_log()(broken)(c)
+
+    [record] = records(caplog)
+    assert attr(record, "status") == 500
+    assert attr(record, "client") is None
