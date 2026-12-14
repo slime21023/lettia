@@ -15,14 +15,14 @@ Every milestone preserves Lettia's core design invariants:
 
 The following table summarizes the four release milestones leading to `1.0.0`:
 
-| Milestone | Goal | Tracked issues |
-| --- | --- | --- |
-| [v0.6.0 - ASGI Ecosystem Interop](https://github.com/slime21023/lettia/milestone/1) | Interoperate cleanly with external ASGI middleware, sub-applications, and reverse-proxy `root_path` deployments. | [#1](https://github.com/slime21023/lettia/issues/1)–[#5](https://github.com/slime21023/lettia/issues/5) |
-| [v0.7.0 - HTTP Streaming & Routing Polish](https://github.com/slime21023/lettia/milestone/2) | Provide safe streamed-body transformations and opt-in trailing-slash redirects without adding overhead to the fast path. | [#6](https://github.com/slime21023/lettia/issues/6)–[#7](https://github.com/slime21023/lettia/issues/7) |
-| [v0.8.0 - Verification Zero-Gap & Ecosystem Recipes](https://github.com/slime21023/lettia/milestone/3) | Close all remaining `GAP` entries in `spec/verification.md` and publish verified observability and deployment recipes. | [#8](https://github.com/slime21023/lettia/issues/8)–[#11](https://github.com/slime21023/lettia/issues/11) |
-| [v1.0.0 - Stable Release](https://github.com/slime21023/lettia/milestone/4) | Finalize the type-checker compatibility matrix, automate CI benchmark and release gates, freeze the public API, and graduate from Beta to `1.0.0`. | [#12](https://github.com/slime21023/lettia/issues/12)–[#14](https://github.com/slime21023/lettia/issues/14) |
+| Milestone | Status | Goal | Tracked issues |
+| --- | --- | --- | --- |
+| [v0.6.0 - ASGI Ecosystem Interop](https://github.com/slime21023/lettia/milestone/1) | Completed (`2026-12-14`) | Interoperate cleanly with external ASGI middleware, sub-applications, and reverse-proxy `root_path` deployments. | [#1](https://github.com/slime21023/lettia/issues/1)–[#5](https://github.com/slime21023/lettia/issues/5) |
+| [v0.7.0 - HTTP Streaming & Routing Polish](https://github.com/slime21023/lettia/milestone/2) | Planned | Provide safe streamed-body transformations and opt-in trailing-slash redirects without adding overhead to the fast path. | [#6](https://github.com/slime21023/lettia/issues/6)–[#7](https://github.com/slime21023/lettia/issues/7) |
+| [v0.8.0 - Verification Zero-Gap & Ecosystem Recipes](https://github.com/slime21023/lettia/milestone/3) | Planned | Close all remaining `GAP` entries in `spec/verification.md` and publish verified observability and deployment recipes. | [#8](https://github.com/slime21023/lettia/issues/8)–[#11](https://github.com/slime21023/lettia/issues/11) |
+| [v1.0.0 - Stable Release](https://github.com/slime21023/lettia/milestone/4) | Planned | Finalize the type-checker compatibility matrix, automate CI benchmark and release gates, freeze the public API, and graduate from Beta to `1.0.0`. | [#12](https://github.com/slime21023/lettia/issues/12)–[#14](https://github.com/slime21023/lettia/issues/14) |
 
-## v0.6.0 — ASGI ecosystem interop
+## v0.6.0 — ASGI ecosystem interop (Completed)
 
 This milestone removes the practical friction points when placing Lettia alongside existing ASGI 3.0 middleware, applications, and reverse proxies.
 
@@ -45,7 +45,7 @@ This milestone adds two targeted HTTP ergonomics features without altering Letti
 
 ## v0.8.0 — Verification zero-gap and ecosystem recipes
 
-This milestone drives automated verification in [spec/verification.md](spec/verification.md) from 46 `GAP` items down to zero and validates real-world production integrations.
+This milestone drives automated verification in [spec/verification.md](spec/verification.md) from 40 remaining `GAP` items (down from 46 after `v0.6.0`) to zero and validates real-world production integrations.
 
 | Issue | Priority | Scope |
 | --- | --- | --- |
