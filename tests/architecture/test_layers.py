@@ -86,3 +86,30 @@ def test_top_level_app_does_not_import_forbidden_layers() -> None:
     assert offenders == set(), (
         f"app.py must not import forbidden modules, got {offenders}"
     )
+
+
+def _references_get_type_hints(path: Path) -> bool:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and any(
+            alias.name == "get_type_hints" for alias in node.names
+        ):
+            return True
+        if isinstance(node, ast.Name) and node.id == "get_type_hints":
+            return True
+        if isinstance(node, ast.Attribute) and node.attr == "get_type_hints":
+            return True
+    return False
+
+
+def test_get_type_hints_is_restricted_to_registration_and_mount_modules() -> None:
+    found = {
+        path.relative_to(SRC).as_posix()
+        for path in sorted(SRC.rglob("*.py"))
+        if _references_get_type_hints(path)
+    }
+
+    assert found == {
+        "contract/annotations.py",
+        "extensions/di/container.py",
+    }
