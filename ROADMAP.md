@@ -19,7 +19,7 @@ The following table summarizes the four release milestones leading to `1.0.0`:
 | --- | --- | --- | --- |
 | [v0.6.0 - ASGI Ecosystem Interop](https://github.com/slime21023/lettia/milestone/1) | Completed (`2026-12-14`) | Interoperate cleanly with external ASGI middleware, sub-applications, and reverse-proxy `root_path` deployments. | [#1](https://github.com/slime21023/lettia/issues/1)–[#5](https://github.com/slime21023/lettia/issues/5) |
 | [v0.7.0 - HTTP Streaming & Routing Polish](https://github.com/slime21023/lettia/milestone/2) | Completed (`2026-12-14`) | Provide safe streamed-body transformations and opt-in trailing-slash redirects without adding overhead to the fast path. | [#6](https://github.com/slime21023/lettia/issues/6)–[#7](https://github.com/slime21023/lettia/issues/7) |
-| [v0.8.0 - Verification Zero-Gap & Ecosystem Recipes](https://github.com/slime21023/lettia/milestone/3) | Planned | Close all remaining `GAP` entries in `spec/verification.md` and publish verified observability and deployment recipes. | [#8](https://github.com/slime21023/lettia/issues/8)–[#11](https://github.com/slime21023/lettia/issues/11) |
+| [v0.8.0 - Verification Zero-Gap & Ecosystem Recipes](https://github.com/slime21023/lettia/milestone/3) | Completed (`2026-12-14`) | Close all remaining `GAP` entries in `spec/verification.md` and publish verified observability and deployment recipes. | [#8](https://github.com/slime21023/lettia/issues/8)–[#11](https://github.com/slime21023/lettia/issues/11) |
 | [v1.0.0 - Stable Release](https://github.com/slime21023/lettia/milestone/4) | Planned | Finalize the type-checker compatibility matrix, automate CI benchmark and release gates, freeze the public API, and graduate from Beta to `1.0.0`. | [#12](https://github.com/slime21023/lettia/issues/12)–[#14](https://github.com/slime21023/lettia/issues/14) |
 
 ## v0.6.0 — ASGI ecosystem interop (Completed)
@@ -43,9 +43,9 @@ This milestone adds two targeted HTTP ergonomics features without altering Letti
 | [#6](https://github.com/slime21023/lettia/issues/6) | P1 | Add a composable helper for transforming streamed response bodies that preserves `aclose()`, `watch_disconnect`, and `after_send` guarantees. |
 | [#7](https://github.com/slime21023/lettia/issues/7) | P2 | Add opt-in trailing-slash redirects (`307`/`308`) for matching counterpart routes, off by default and protected against open-redirect payloads. |
 
-## v0.8.0 — Verification zero-gap and ecosystem recipes
+## v0.8.0 — Verification zero-gap and ecosystem recipes (Completed)
 
-This milestone drives automated verification in [spec/verification.md](spec/verification.md) from 40 remaining `GAP` items (down from 46 after `v0.6.0`) to zero and validates real-world production integrations.
+This milestone drove automated verification in [spec/verification.md](spec/verification.md) down to **0 `GAP` items** and added verified observability, reverse-proxy, and ASGI coexistence recipes (`docs/deployment.md`).
 
 | Issue | Priority | Scope |
 | --- | --- | --- |

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-14
+
+### Added
+- Automated global architecture invariants in `tests/architecture/`: `GLOBAL-03` (verifying `pyproject.toml` and fresh-interpreter imports of `lettia`, `core`, `middleware`, and `contract` depend strictly on `msgspec` only) and `GLOBAL-04` (AST check restricting `get_type_hints` to registration/mount modules).
+- Closed all remaining 38 module-level `GAP` items across `core`, `middleware`, `contract`, `cli`, `testing`, and `extensions`, bringing `spec/verification.md` to **0 `GAP` items** across all 357 behavioral checks.
+- Production deployment and ASGI interoperability guide (`docs/deployment.md`, linked from `docs/index.md`) covering OpenTelemetry, Prometheus, Sentry, Nginx/Caddy/Traefik reverse proxies, and bidirectional Starlette/Lettia coexistence, backed by integration tests (`tests/integration/test_ecosystem_interop.py`).
+
+### Changed
+- Bumped version to `0.8.0`.
+
 ## [0.7.0] - 2026-12-14
 
 ### Added
