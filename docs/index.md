@@ -14,6 +14,7 @@ lettia is a contract-first ASGI framework for Python >= 3.12. You declare an HTT
 | [websocket.md](websocket.md)             | WebSockets in core and in contracts                            |
 | [testing.md](testing.md)                 | `make_context` and `TestClient`                                |
 | [extensions.md](extensions.md)           | Dependency injection, background tasks, static files, docs viewers, SSE, sessions, rate limiting |
+| [deployment.md](deployment.md)           | Observability, reverse proxies, TLS, and ASGI coexistence      |
 
 ## Package map
 
