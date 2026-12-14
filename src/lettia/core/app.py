@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import dataclass
-from typing import cast
+from typing import Literal, cast
 
 from lettia.core.asgi import ASGIApp, Receive, Scope, Send, asgi_app, run_lifespan
 from lettia.core.context import Context
@@ -22,7 +22,7 @@ from lettia.core.mount_asgi import (
     strip_raw_prefix,
 )
 from lettia.core.problem import ErrorHandler, default_error_handler, problem_response
-from lettia.core.request import DEFAULT_MAX_BODY_SIZE, raw_path_from
+from lettia.core.request import DEFAULT_MAX_BODY_SIZE, Request, raw_path_from
 from lettia.core.response import Response
 from lettia.core.router import Matched, MethodNotAllowed, Router
 from lettia.core.websocket import WebSocket, WebSocketDisconnect, WebSocketState
@@ -86,6 +86,51 @@ class _Routes(ABC):
         self, path: str, handler: Handler, *, middleware: Sequence[Middleware] = ()
     ) -> None:
         self.route("OPTIONS", path, handler, middleware=middleware)
+
+
+def _resolve_redirect_slashes(value: bool | Literal[307, 308]) -> int | None:
+    if isinstance(value, bool):
+        return 307 if value else None
+    if value in (307, 308):
+        return value
+    raise ValueError(
+        f"redirect_slashes must be False, True, 307, or 308, got {value!r}"
+    )
+
+
+def _has_control(value: str) -> bool:
+    return any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value)
+
+
+def _trailing_slash_location(request: Request, router: Router) -> str | None:
+    raw_path = request.raw_path
+    if request.root_path:
+        raw_path = strip_raw_prefix(raw_path, encode_prefix(request.root_path))
+    if not raw_path.startswith(b"/") or raw_path == b"/" or raw_path.startswith(b"//"):
+        return None
+    alt_raw = raw_path[:-1] if raw_path.endswith(b"/") else raw_path + b"/"
+    if not alt_raw or alt_raw.startswith(b"//"):
+        return None
+    if not isinstance(
+        router.match(request.method, alt_raw, allow_wildcard=False), Matched
+    ):
+        return None
+    alt_path = alt_raw.decode("latin-1")
+    location = f"{request.root_path}{alt_path}" if request.root_path else alt_path
+    if (
+        not location.startswith("/")
+        or location.startswith("//")
+        or "\\" in location
+        or _has_control(location)
+    ):
+        return None
+    query = request._query_string  # pyright: ignore[reportPrivateUsage]
+    if query:
+        query_str = query.decode("latin-1")
+        if _has_control(query_str):
+            return None
+        location = f"{location}?{query_str}"
+    return location
 
 
 def _route_middleware(middleware: Sequence[Middleware]) -> tuple[Middleware, ...]:
@@ -253,6 +298,7 @@ class App(_Routes):
         context_class: type[Context] = Context,
         max_body_size: int | None = DEFAULT_MAX_BODY_SIZE,
         allowed_hosts: Sequence[str] | None = None,
+        redirect_slashes: bool | Literal[307, 308] = False,
     ) -> None:
         self._error_handler = error_handler or default_error_handler(debug=debug)
         self._exception_handlers: dict[type[Exception], ErrorHandler] = {}
@@ -261,6 +307,7 @@ class App(_Routes):
         self._allowed_hosts = (
             None if allowed_hosts is None else HostPolicy(allowed_hosts)
         )
+        self._redirect_slashes = _resolve_redirect_slashes(redirect_slashes)
         self._registry = _Registry(debug=debug)
         self._middleware: list[Middleware] = []
         self._startup: list[Hook] = []
@@ -413,7 +460,18 @@ class App(_Routes):
         problems.extend(mount_problems)
         if problems:
             raise StartupError(problems)
-        not_found = self._chain((), _raise_not_found)
+        if self._redirect_slashes is None:
+            not_found = self._chain((), _raise_not_found)
+        else:
+            redirect_status = self._redirect_slashes
+
+            async def _not_found_or_redirect(c: Context) -> Response:
+                location = _trailing_slash_location(c.request, router)
+                if location is not None:
+                    return c.redirect(location, status=redirect_status)
+                raise HTTPError(404, "Not Found")
+
+            not_found = self._chain((), _not_found_or_redirect)
 
         async def dispatch(c: Context) -> Response:
             request = c.request

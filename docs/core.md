@@ -26,6 +26,7 @@ App(
     context_class: type[Context] = Context,
     max_body_size: int | None = 5 * 1024 * 1024,
     allowed_hosts: Sequence[str] | None = None,
+    redirect_slashes: bool | Literal[307, 308] = False,
 )
 ```
 
@@ -36,6 +37,7 @@ App(
 | `context_class` | `Context` | Class instantiated per request as `context_class(request)`. |
 | `max_body_size` | 5 MiB (5242880) | Largest request body in bytes. `None` disables the limit. |
 | `allowed_hosts` | `None` | Host names the app answers to, for [`request.host`, `url` and `base_url`](#url-scheme-and-host). `None` checks nothing. An invalid pattern or an empty list is a `ValueError`. |
+| `redirect_slashes` | `False` | Opt-in trailing-slash redirect (`True` uses `307`; pass `307` or `308` explicitly). Invalid values raise `ValueError`. |
 
 An `App` is an ASGI 3 callable: `await app(scope, receive, send)`. It handles `http`, `websocket` and `lifespan` scopes; any other scope type raises `NotImplementedError`. WebSocket handling is described in [websocket.md](websocket.md).
 
@@ -93,7 +95,8 @@ Priority is static, then `{param}`, then `*`, with backtracking: a request goes 
 - A path that exists for other methods yields `405 Method Not Allowed` with an `Allow` header listing the methods sorted alphabetically, with `HEAD` added when `GET` is registered (for example `Allow: GET, HEAD`).
 - `HEAD` falls back to the `GET` handler when no `HEAD` route exists. The body is not sent, but headers (including `content-length` for byte bodies) are.
 - An unknown path yields `404 Not Found`.
-- 404 and 405 are raised as `HTTPError` inside the normal middleware chain (app middleware only), so `request_id`, `cors` and `access_log` registered with `app.use` see and decorate them. Group middleware does not run for 404/405.
+- With `redirect_slashes=True` (307) or `307`/`308`, a `404` checks whether the counterpart non-wildcard route (`/x` ↔ `/x/`) exists for the same method and redirects with `307` or `308` (preserving the HTTP method, `root_path`, percent-encoding, and query string). Protocol-relative (`//...`), backslash, or control-character targets are refused as `404`, and wildcard (`/*`), `StaticFiles`, and `mount_asgi` routes are unaffected.
+- 404, 405, and trailing-slash redirects run inside the app middleware chain (app middleware only), so `request_id`, `cors` and `access_log` registered with `app.use` see and decorate them. Group middleware does not run for them.
 - If the ASGI scope has no `raw_path`, the router rebuilds one by percent-encoding `scope["path"]`; an encoded slash already decoded by the server cannot be told from a real one.
 
 ### Groups
