@@ -78,7 +78,7 @@ class RequestHead:
         self.method = method
         self.path = path
         self.raw_path = raw_path_from(path) if raw_path is None else raw_path
-        self.root_path = normalize_root_path(root_path)
+        self.root_path = normalize_root_path(root_path) if root_path else ""
         self.client = client
         self._query_string = query_string
         self._raw_headers: RawHeaders = [] if headers is None else headers

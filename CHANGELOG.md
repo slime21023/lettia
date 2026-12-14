@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-14
+
+### Added
+- `TestClient` arbitrary `ASGIApp` support: `TestClient`, `_Lifespan`, and `WebSocketTestSession` now accept any ASGI 3.0 application (including `App` wrapped in third-party ASGI middleware such as Starlette's `GZipMiddleware`), plus `lifespan: bool = True` and `root_path: str = ""` options. Unwrapped Lettia `App` instances still call `build()` on entry so `StartupError.problems` stays intact, while wrapped apps surface startup problems via lifespan startup.
+- `App.mount_asgi(prefix, app)` and `Group.mount_asgi(prefix, app)`: mounts standard ASGI 3.0 HTTP and WebSocket sub-applications (with optional `"/"` root fallback), rewriting `root_path`, `path`, and `raw_path` per ASGI 3.0. Specific Lettia routes (static and parameterized) take precedence over mounted sub-applications, mounted sub-applications outrank wildcard `/*` routes, and invalid or duplicate prefixes are reported as `StartupError` problems at `app.build()`.
+- `lettia.core.from_asgi_middleware(factory, *args, **kwargs)`: adapts standard ASGI 3.0 middleware classes and factories into Lettia `Middleware` for `app.use()`, `Group`, and contract `mount(middleware=...)`, preserving request bodies, multi-valued headers, non-buffered streaming (including `EventStream` with `watch_disconnect=True`), `after_send`, `ClientDisconnect`, and per-layer error conversion.
+- ASGI `root_path` support: `RequestHead.root_path`, `WebSocket.root_path`, `make_context(..., root_path=...)`, automatic `root_path` prefix handling during routing across both server-prefixed (uvicorn) and unprefixed (hypercorn/httpx) scopes, and subpath-aware `openapi_url`, local `assets`, and same-origin `favicon` resolution in `lettia.extensions.docs` (Scalar, Swagger UI, Redoc; CDN and offline modes).
+- Multi-server WebSocket integration tests (`uvicorn`, `hypercorn`, `granian`) and full edge-case test coverage closing `CONTRACT-CONTEXT-03`, `MIDDLEWARE-CROSSORIGIN-13`, `MIDDLEWARE-REQUESTID-07`, and `TESTING-CLIENT-08/09/10` in `spec/verification.md`.
+
+### Changed
+- Widened `lettia.core.ASGIApp` to accept `MutableMapping[str, Any]` scopes (while keeping `Scope = Mapping[str, Any]` for `App.__call__` and `WebSocket.scope`), matching ASGI 3.0, `httpx.ASGITransport`, and Starlette typing without casts.
+- Bumped version to `0.6.0`.
+
 ## [0.5.5] - 2026-11-06
 
 ### Added
