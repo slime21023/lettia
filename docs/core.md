@@ -590,6 +590,20 @@ uvicorn main:application
 - Behind a reverse proxy the proxy usually terminates TLS and checks the host; do the redirect or the check there instead, and tell the server which proxies to trust (for uvicorn `--proxy-headers` and `--forwarded-allow-ips`).
 - `TestClient` accepts any ASGI 3.0 application, including `app` wrapped in ASGI middleware, and runs its lifespan around the block (pass `lifespan=False` for apps without lifespan support).
 
+### Mounting sub-ASGI apps
+
+To serve another ASGI 3.0 application (such as Prometheus `/metrics`, a GraphQL server, or an existing Starlette/FastAPI app) under a path prefix, use `mount_asgi` on an `App` or a `Group`:
+
+```python
+app.mount_asgi("/legacy", starlette_app)
+app.group("/v1").mount_asgi("/metrics", metrics_app)
+app.mount_asgi("/", fallback_app)  # optional root fallback
+```
+
+- **Scope rewriting.** Before calling the sub-application, Lettia copies the scope and rewrites `root_path` (appending the mount prefix), `path`, and `raw_path` (stripping the mount prefix, normalizing an empty remainder to `"/"` and preserving percent-encoding such as `%2F`). Both `http` and `websocket` scopes are supported.
+- **Precedence and checks.** Specific Lettia routes (static and parameterized) take precedence over mounted sub-applications; mounted sub-applications outrank wildcard `/*` routes; among mounts, the longest prefix wins (with `"/"` as the final fallback). Duplicate or invalid prefixes (missing leading `/`, trailing `/` other than `"/"`, or wildcards/braces) are reported as `StartupError` problems at `app.build()`.
+- **Middleware and lifespan.** Mounted sub-applications receive raw ASGI `(scope, receive, send)` and bypass Lettia's HTTP middleware (wrap the sub-application in ASGI middleware before passing it to `mount_asgi` if needed). `mount_asgi` does not implicitly run the sub-application's lifespan; if the sub-application needs startup/shutdown, wire it explicitly via `app.lifespan(...)`.
+
 ## See also
 
 - [getting-started.md](getting-started.md)

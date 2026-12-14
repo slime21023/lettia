@@ -7,11 +7,20 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import dataclass
 from typing import cast
 
-from lettia.core.asgi import Receive, Scope, Send, asgi_app, run_lifespan
+from lettia.core.asgi import ASGIApp, Receive, Scope, Send, asgi_app, run_lifespan
 from lettia.core.context import Context
 from lettia.core.errors import ClientDisconnect, HTTPError, StartupError
 from lettia.core.handler import Handler, Middleware, WebSocketHandler
 from lettia.core.hosts import HostPolicy
+from lettia.core.mount_asgi import (
+    MountedASGI,
+    MountSpec,
+    compile_mounts,
+    encode_prefix,
+    match_mount,
+    rewrite_mount_scope,
+    strip_raw_prefix,
+)
 from lettia.core.problem import ErrorHandler, default_error_handler, problem_response
 from lettia.core.request import DEFAULT_MAX_BODY_SIZE, raw_path_from
 from lettia.core.response import Response
@@ -41,6 +50,9 @@ class _Routes(ABC):
 
     @abstractmethod
     def websocket(self, path: str, handler: WebSocketHandler) -> None: ...
+
+    @abstractmethod
+    def mount_asgi(self, prefix: str, app: ASGIApp) -> None: ...
 
     @abstractmethod
     def group(self, prefix: str, *middleware: Middleware) -> "Group": ...
@@ -105,6 +117,7 @@ class _Registry:
     def __init__(self, *, debug: bool) -> None:
         self.debug = debug
         self.routes: list[_RouteSpec] = []
+        self.mounts: list[MountSpec] = []
         self.problems: list[str] = []
         self.checks: list[StartupCheck] = []
         self.state: dict[str, object] = {}
@@ -117,6 +130,10 @@ class _Registry:
     def register(self, spec: _RouteSpec) -> None:
         self.ensure_open()
         self.routes.append(spec)
+
+    def register_mount(self, spec: MountSpec) -> None:
+        self.ensure_open()
+        self.mounts.append(spec)
 
     def add_problem(self, message: str) -> None:
         self.ensure_open()
@@ -172,6 +189,19 @@ class Group(_Routes):
         self._registry.register(
             _RouteSpec("WEBSOCKET", self._prefix + path, handler, ())
         )
+
+    def mount_asgi(self, prefix: str, app: ASGIApp) -> None:
+        """Mount a standard ASGI 3.0 sub-application under ``self.prefix + prefix``."""
+        if not callable(app):
+            raise TypeError(f"mount_asgi expects an ASGI callable, got {app!r}")
+        if not prefix.startswith("/"):
+            self._registry.add_problem(
+                f"invalid mount prefix {prefix!r} in group {self._prefix!r}: "
+                "it must start with '/'"
+            )
+            return
+        full_prefix = self._prefix if prefix == "/" else self._prefix + prefix
+        self._registry.register_mount(MountSpec(full_prefix, app))
 
     def group(self, prefix: str, *middleware: Middleware) -> "Group":
         self._registry.ensure_open()
@@ -257,6 +287,21 @@ class App(_Routes):
 
     def websocket(self, path: str, handler: WebSocketHandler) -> None:
         self._registry.register(_RouteSpec("WEBSOCKET", path, handler, ()))
+
+    def mount_asgi(self, prefix: str, app: ASGIApp) -> None:
+        """Mount a standard ASGI 3.0 sub-application under ``prefix``.
+
+        Matches both HTTP and WebSocket scopes at ``prefix`` and beneath it,
+        rewriting ``root_path``, ``path``, and ``raw_path`` per ASGI 3.0.
+        Specific Lettia routes (static and parameterized) take precedence over
+        mounted sub-applications, while mounted sub-applications outrank
+        wildcard ``/*`` routes. Mounted sub-applications bypass Lettia HTTP
+        middleware and manage their own lifespan (use ``app.lifespan(...)`` if
+        the sub-application needs startup/shutdown).
+        """
+        if not callable(app):
+            raise TypeError(f"mount_asgi expects an ASGI callable, got {app!r}")
+        self._registry.register_mount(MountSpec(prefix, app))
 
     def group(self, prefix: str, *middleware: Middleware) -> Group:
         self._registry.ensure_open()
@@ -364,6 +409,8 @@ class App(_Routes):
                 router.add(spec.method, spec.path, handler)
             except ValueError as exc:
                 problems.append(str(exc))
+        mounts, mount_problems = compile_mounts(self._registry.mounts)
+        problems.extend(mount_problems)
         if problems:
             raise StartupError(problems)
         not_found = self._chain((), _raise_not_found)
@@ -383,14 +430,19 @@ class App(_Routes):
             except Exception as exc:  # defensive: every layer already converts
                 return await self._to_response(c, exc)
 
-        http_app = asgi_app(
+        base_http = asgi_app(
             dispatch,
             max_body_size=self._max_body_size,
             context_class=self._context_class,
             allowed_hosts=self._allowed_hosts,
         )
-
-        return http_app, _websocket_app(router)
+        base_ws = _websocket_app(router)
+        if not mounts:
+            return base_http, base_ws
+        return (
+            _mounted_http(router, mounts, base_http),
+            _mounted_ws(router, mounts, base_ws),
+        )
 
     def _chain(
         self, group_middleware: Sequence[Middleware], handler: Handler
@@ -526,6 +578,51 @@ def _raise_method_not_allowed(allow: str) -> Handler:
         raise HTTPError(405, "Method Not Allowed", headers={"allow": allow})
 
     return handler
+
+
+def _route_raw_path(scope: Scope) -> bytes:
+    raw_path = scope.get("raw_path")
+    raw = raw_path_from(scope["path"]) if not raw_path else cast(bytes, raw_path)
+    root_path = str(scope.get("root_path", "")).rstrip("/")
+    if not root_path:
+        return raw
+    return strip_raw_prefix(raw, encode_prefix(root_path))
+
+
+def _mounted_http(
+    router: Router,
+    mounts: tuple[MountedASGI, ...],
+    base_http: _ScopeHandler,
+) -> _ScopeHandler:
+    async def http_app(scope: Scope, receive: Receive, send: Send) -> None:
+        raw_path = _route_raw_path(scope)
+        if router.match(scope["method"], raw_path, allow_wildcard=False) is None:
+            mount = match_mount(mounts, raw_path)
+            if mount is not None:
+                child_scope = rewrite_mount_scope(scope, mount, raw_path)
+                await mount.app(child_scope, receive, send)
+                return
+        await base_http(scope, receive, send)
+
+    return http_app
+
+
+def _mounted_ws(
+    router: Router,
+    mounts: tuple[MountedASGI, ...],
+    base_ws: _ScopeHandler,
+) -> _ScopeHandler:
+    async def ws_app(scope: Scope, receive: Receive, send: Send) -> None:
+        raw_path = _route_raw_path(scope)
+        if router.match("WEBSOCKET", raw_path, allow_wildcard=False) is None:
+            mount = match_mount(mounts, raw_path)
+            if mount is not None:
+                child_scope = rewrite_mount_scope(scope, mount, raw_path)
+                await mount.app(child_scope, receive, send)
+                return
+        await base_ws(scope, receive, send)
+
+    return ws_app
 
 
 def _can_deny(scope: Scope) -> bool:

@@ -192,9 +192,9 @@ document is derived from the mounted contracts and served as it is; it cannot be
 replaced at runtime. Deployment metadata (servers, contact, license) is added to the
 exported file in your build.
 
-**Not scheduled.** An optional redirect for trailing slashes; mounting a sub-ASGI app
-(`Mount`); an adapter that runs ASGI middleware inside `app.use(...)`; a helper for
-transforming streamed response bodies.
+**Not scheduled.** An optional redirect for trailing slashes; an adapter that runs
+ASGI middleware inside `app.use(...)`; a helper for transforming streamed response
+bodies.
 
 ## Development
 

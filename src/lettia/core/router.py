@@ -94,7 +94,9 @@ class Router:
             key = ("/" + "/".join(s for s in segments if s is not None)).encode()
             self._exact.setdefault(key, {})[method] = route
 
-    def match(self, method: str, raw_path: bytes) -> Matched | MethodNotAllowed | None:
+    def match(
+        self, method: str, raw_path: bytes, *, allow_wildcard: bool = True
+    ) -> Matched | MethodNotAllowed | None:
         """Find the route for a request; ``None`` means the path is unknown (404)."""
         exact = self._exact.get(raw_path)
         if exact is not None:
@@ -105,7 +107,9 @@ class Router:
             return None
         segments = raw_path[1:].decode("latin-1").split("/")
         allowed: set[str] = set()
-        found = _walk(self._root, segments, 0, [], method, allowed)
+        found = _walk(
+            self._root, segments, 0, [], method, allowed, allow_wildcard=allow_wildcard
+        )
         if found is not None:
             return found
         if allowed:
@@ -178,6 +182,8 @@ def _walk(
     values: list[str],
     method: str,
     allowed: set[str],
+    *,
+    allow_wildcard: bool = True,
 ) -> Matched | None:
     if index == len(segments):
         route = _pick(node.routes, method)
@@ -190,18 +196,34 @@ def _walk(
 
     child = node.static.get(segment)
     if child is not None:
-        found = _walk(child, segments, index + 1, values, method, allowed)
+        found = _walk(
+            child,
+            segments,
+            index + 1,
+            values,
+            method,
+            allowed,
+            allow_wildcard=allow_wildcard,
+        )
         if found is not None:
             return found
 
     if segment and node.param is not None:
         values.append(segment)
-        found = _walk(node.param, segments, index + 1, values, method, allowed)
+        found = _walk(
+            node.param,
+            segments,
+            index + 1,
+            values,
+            method,
+            allowed,
+            allow_wildcard=allow_wildcard,
+        )
         if found is not None:
             return found
         values.pop()
 
-    if node.wildcard:
+    if allow_wildcard and node.wildcard:
         route = _pick(node.wildcard, method)
         if route is None:
             _remember(allowed, node.wildcard)
