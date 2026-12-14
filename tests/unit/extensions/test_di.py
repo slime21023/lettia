@@ -670,3 +670,86 @@ async def test_teardown_logs_failures_and_still_closes_the_rest(
         "Error during async teardown",
         "Error during sync teardown",
     ]
+
+
+def test_di_exports_container_caching_chaining_and_prebuilt_provider() -> None:
+    import rodi
+
+    import lettia.extensions.di as di_mod
+    from lettia.extensions.di import get_current_scope
+
+    assert "get_current_scope" in di_mod.__all__
+    assert "teardown_scope" in di_mod.__all__
+    assert di_mod.get_current_scope is get_current_scope
+    assert di_mod.teardown_scope is teardown_scope
+
+    class BaseRepo:
+        pass
+
+    class ConcreteRepo(BaseRepo):
+        pass
+
+    container = Container()
+    assert container.add_singleton(BaseRepo, ConcreteRepo) is container
+    provider_a = container.build_provider()
+    provider_b = container.build_provider()
+    assert provider_a is provider_b
+    assert isinstance(provider_a.get(BaseRepo), ConcreteRepo)
+
+    raw_services = rodi.Container()
+    raw_services.add_singleton(BaseRepo, ConcreteRepo)
+    built = raw_services.build_provider()
+    mw = DIMiddleware(built)
+    assert mw.provider is built
+
+
+async def test_di_unregistered_injected_raises_and_injected_protocol_is_cached() -> (
+    None
+):
+    import rodi
+
+    from lettia.core import App as CoreApp
+    from lettia.core import Context as CoreContext
+    from lettia.core import Response
+    from lettia.extensions.di import get_current_scope
+    from lettia.testing import TestClient
+
+    class Missing:
+        pass
+
+    created = 0
+
+    class CustomHook:
+        @classmethod
+        def __injected__(cls) -> "CustomHook":
+            nonlocal created
+            created += 1
+            return cls()
+
+    class Holder:
+        missing: Injected[Missing] = Injected()
+        hook: Injected[CustomHook] = Injected()
+
+    container = Container()
+    app = CoreApp()
+    app.use(DIMiddleware(container))
+    holder = Holder()
+    observed: list[tuple[bool, bool]] = []
+
+    async def check(c: CoreContext) -> Response:
+        scope = get_current_scope()
+        h1 = holder.hook
+        h2 = holder.hook
+        observed.append((scope is not None, h1 is h2))
+        with pytest.raises(rodi.CannotResolveTypeException):
+            _ = holder.missing
+        return c.text(200, "ok")
+
+    app.get("/check", check)
+
+    async with TestClient(app) as http:
+        res = await http.get("/check")
+
+    assert res.status_code == 200
+    assert observed == [(True, True)]
+    assert created == 1

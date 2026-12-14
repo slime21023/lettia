@@ -539,3 +539,35 @@ async def test_static_files_refuse_other_methods_and_answer_head_without_a_body(
         assert head.status_code == 200
         assert head.content == b""
         assert head.headers["content-length"] == "18"
+
+
+async def test_staticfiles_exports_byte_range_handles_repeated_inm_and_large_range(
+    tmp_path: Path,
+) -> None:
+    import lettia.extensions.staticfiles as sf_mod
+
+    assert "ByteRange" in sf_mod.__all__
+    assert sf_mod.ByteRange is not None
+
+    payload = b"0123456789" * 20  # 200 bytes
+    (tmp_path / "big.bin").write_bytes(payload)
+
+    app = App()
+    StaticFiles.mount(app, "/static", tmp_path, chunk_size_bytes=16)
+
+    async with TestClient(app) as client:
+        first = await client.get("/static/big.bin")
+        etag = first.headers["etag"]
+
+        # Repeated If-None-Match headers where the second header matches.
+        not_mod = await client.get(
+            "/static/big.bin",
+            headers=[("if-none-match", '"other"'), ("if-none-match", etag)],
+        )
+        assert not_mod.status_code == 304
+
+        # 206 range larger than chunk_size_bytes (16 bytes) streams across chunks.
+        partial = await client.get("/static/big.bin", headers={"range": "bytes=10-89"})
+        assert partial.status_code == 206
+        assert partial.content == payload[10:90]
+        assert partial.headers["content-range"] == "bytes 10-89/200"

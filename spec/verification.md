@@ -549,7 +549,7 @@ Responsibility: Tools for testing code built on lettia.
 Docs: `docs/testing.md` "Install"; `docs/index.md` "Package map"
 
 - [ ] TESTING-INIT-01: Importing `make_context` from `lettia.testing` works without `httpx` installed, and `TestClient` is imported lazily on first attribute access. Evidence: `tests/unit/test_testing.py::test_make_context_needs_no_http_client_library`, `tests/unit/test_testing.py::test_test_client_sends_requests_to_the_app`
-- [ ] TESTING-INIT-02: Accessing an unknown attribute on `lettia.testing` raises `AttributeError`. Evidence: GAP (testing/__init__.py raises AttributeError in __getattr__, but no test asserts AttributeError for an unknown attribute)
+- [ ] TESTING-INIT-02: Accessing an unknown attribute on `lettia.testing` raises `AttributeError`. Evidence: `tests/unit/test_testing.py::test_testing_unknown_attribute_raises_attribute_error`
 - [ ] TESTING-INIT-03: Modules under `lettia.testing` do not import `cli`, `middleware`, `extensions`, or the top-level `lettia` entry point. Evidence: `tests/architecture/test_layers.py::test_layer_does_not_import_forbidden_layers[testing]`, `tests/architecture/test_layers.py::test_layer_does_not_import_the_public_entry_point[testing]`
 
 ### `src/lettia/testing/client.py`
@@ -563,7 +563,7 @@ Docs: `docs/testing.md` "`TestClient`"; `docs/testing.md` "Testing lifespan"; `d
 - [ ] TESTING-CLIENT-03: Entering `async with TestClient(app)` calls `app.build()` (raising `StartupError` on invalid setup), enters `app.lifespan` contexts, and runs `on_startup` hooks around the block. Evidence: `tests/unit/test_testing.py::test_test_client_raises_the_startup_problems_on_entry`, `tests/unit/test_testing.py::test_test_client_runs_the_lifespan_around_the_block`, `tests/unit/test_testing.py::test_test_client_holds_lifespan_contexts_open_for_the_block`
 - [ ] TESTING-CLIENT-04: When a startup hook fails during `TestClient.__aenter__`, the exception propagates out of the `async with` entry. Evidence: `tests/unit/test_testing.py::test_test_client_reports_a_failing_startup_hook`
 - [ ] TESTING-CLIENT-05: Exiting `TestClient.__aexit__` runs shutdown hooks and closes lifespan contexts even when an exception is raised inside the `async with` block. Evidence: `tests/unit/test_testing.py::test_test_client_runs_shutdown_even_when_the_block_fails`
-- [ ] TESTING-CLIENT-06: When `lifespan.shutdown.failed` occurs on exit or the app ends without answering the lifespan protocol, `_Lifespan` raises `RuntimeError`. Evidence: GAP (client.py lines 43-44 and 56 handle shutdown failures and silent app exits, but no test triggers them through TestClient)
+- [ ] TESTING-CLIENT-06: When `lifespan.shutdown.failed` occurs on exit or the app ends without answering the lifespan protocol, `_Lifespan` raises `RuntimeError`. Evidence: `tests/unit/test_testing.py::test_test_client_raises_on_shutdown_failure_and_silent_lifespan_exit`
 - [ ] TESTING-CLIENT-07: `TestClient.websocket_connect` drives in-memory WebSocket handshakes and messaging (text, bytes, JSON, path params, query string, subprotocol negotiation) and exposes `404`/`405`/guard `401`/`403` HTTP denials via `accepted=False`, `response_status`, and `response_body`. Evidence: `tests/unit/test_websocket.py::test_websocket_text_and_bytes_and_json`, `tests/unit/test_websocket.py::test_websocket_path_params_and_query`, `tests/unit/test_websocket.py::test_websocket_subprotocol_negotiation`, `tests/unit/test_websocket.py::test_websocket_not_found`, `tests/unit/test_websocket.py::test_websocket_method_not_allowed_for_http_route`, `tests/integration/test_websocket_contract.py::test_contract_websocket_pre_handshake_guard_unauthorized`, `tests/integration/test_websocket_contract.py::test_contract_websocket_pre_handshake_guard_forbidden`
 - [ ] TESTING-CLIENT-08: `WebSocketTestSession` forwards `headers` given as a sequence of `(str, str)` pairs and sets scope `client` to `("testclient", 50000)`. Evidence: `tests/unit/test_websocket.py::test_websocket_test_session_forwards_sequence_headers_and_client_scope`
 - [ ] TESTING-CLIENT-09: When the app sends `websocket.close` during handshake or during `receive_text`/`receive_bytes`/`receive_json`, `close_code`/`close_reason` are updated and `receive_*` raises `WebSocketDisconnect`. Evidence: `tests/unit/test_websocket.py::test_websocket_test_session_handles_server_close_during_handshake_and_receive`
@@ -579,9 +579,9 @@ Docs: `docs/testing.md` "`make_context`"
 - [ ] TESTING-CONTEXT-01: Calling `make_context()` with defaults yields a `Context` with `principal=None`, `method="GET"`, `path="/"`, and empty `path_params`. Evidence: `tests/unit/test_testing.py::test_make_context_defaults_to_an_anonymous_get_of_the_root`
 - [ ] TESTING-CONTEXT-02: Passing `principal=` sets `c.principal` so contract service methods can be called directly without ASGI or guards. Evidence: `tests/unit/test_testing.py::test_make_context_carries_the_principal`, `tests/unit/test_testing.py::test_a_handler_can_be_called_directly_with_a_made_context`
 - [ ] TESTING-CONTEXT-03: `method`, `path`, `headers` (names lower-cased), `query`, and `path_params` populate `c.request` and `c.path_params`. Evidence: `tests/unit/test_testing.py::test_make_context_builds_the_request_from_its_options`
-- [ ] TESTING-CONTEXT-04: Passing `scheme=` sets `c.request.scheme` and `c.request.url` at runtime. Evidence: GAP (pos_request_url.py passes scheme="https" for type-checking only; no runtime test asserts c.request.scheme or c.request.url from make_context)
+- [ ] TESTING-CONTEXT-04: Passing `scheme=` sets `c.request.scheme` and `c.request.url` at runtime. Evidence: `tests/unit/test_testing.py::test_make_context_sets_scheme_url_and_allows_large_bodies`
 - [ ] TESTING-CONTEXT-05: Passing `body=` serves the bytes from memory via `await c.request.body()`. Evidence: `tests/unit/test_testing.py::test_make_context_serves_its_body_to_the_handler`
-- [ ] TESTING-CONTEXT-06: `make_context` builds `Request` with `max_body_size=None` so bodies exceeding the 5 MiB default limit are accepted. Evidence: GAP (context.py passes max_body_size=None, but no test reads a body larger than 5 MiB through make_context)
+- [ ] TESTING-CONTEXT-06: `make_context` builds `Request` with `max_body_size=None` so bodies exceeding the 5 MiB default limit are accepted. Evidence: `tests/unit/test_testing.py::test_make_context_sets_scheme_url_and_allows_large_bodies`
 
 ## lettia.cli
 
@@ -617,7 +617,7 @@ Responsibility: Dependency Injection extension for Lettia backed by Rodi.
 Docs: `docs/extensions.md` "Public API"
 
 - [ ] EXTENSIONS-DI-INIT-01: `lettia.extensions.di` exports `Container`, `DIMiddleware`, `Injected`, `SCOPE_KEY`, and `current_scope`. Evidence: `tests/unit/extensions/test_di.py::test_di_end_to_end_request_lifecycle`, `tests/unit/extensions/test_di.py::test_explicit_scope_key_access`, `tests/unit/extensions/test_di.py::test_injected_descriptor_within_active_scope`
-- [ ] EXTENSIONS-DI-INIT-02: `lettia.extensions.di` exports `get_current_scope` and `teardown_scope` via `__all__`. Evidence: GAP (verified in __init__.py __all__, no test imports get_current_scope or teardown_scope from lettia.extensions.di)
+- [ ] EXTENSIONS-DI-INIT-02: `lettia.extensions.di` exports `get_current_scope` and `teardown_scope` via `__all__`. Evidence: `tests/unit/extensions/test_di.py::test_di_exports_container_caching_chaining_and_prebuilt_provider`
 
 ### `src/lettia/extensions/di/container.py`
 
@@ -625,9 +625,9 @@ Responsibility: Extended rodi.Container providing wire() integration with Lettia
 
 Docs: `docs/extensions.md` "`Container`"; `docs/extensions.md` "`Injected[T]`"; `docs/extensions.md` "Dataclass services"
 
-- [ ] EXTENSIONS-DI-CONTAINER-01: Calling `build_provider()` builds the `rodi.Services` provider once and returns the cached instance on subsequent calls. Evidence: GAP (no test asserts object identity across repeated build_provider calls)
+- [ ] EXTENSIONS-DI-CONTAINER-01: Calling `build_provider()` builds the `rodi.Services` provider once and returns the cached instance on subsequent calls. Evidence: `tests/unit/extensions/test_di.py::test_di_exports_container_caching_chaining_and_prebuilt_provider`
 - [ ] EXTENSIONS-DI-CONTAINER-02: `add_singleton(base_type, instance)` registers a non-class value via `add_instance`, and `add_singleton(cls)` registers a class singleton constructed by rodi. Evidence: `tests/unit/extensions/test_di.py::test_di_end_to_end_request_lifecycle`, `tests/unit/extensions/test_di.py::test_wire_accepts_singleton_and_transient_constructor_dependencies`
-- [ ] EXTENSIONS-DI-CONTAINER-03: `add_singleton` returns `self` for chaining and `add_singleton(base_type, subclass)` binds `base_type` to `subclass`. Evidence: GAP (return value and base-to-subclass mapping are not asserted by tests)
+- [ ] EXTENSIONS-DI-CONTAINER-03: `add_singleton` returns `self` for chaining and `add_singleton(base_type, subclass)` binds `base_type` to `subclass`. Evidence: `tests/unit/extensions/test_di.py::test_di_exports_container_caching_chaining_and_prebuilt_provider`
 - [ ] EXTENSIONS-DI-CONTAINER-04: `wire()` binds `Injected[T]` and `ClassVar[Injected[T]]` declarations (including inherited base-class fields and string annotations) as descriptors at registration time, resolving one scoped object per request. Evidence: `tests/unit/extensions/test_di.py::test_injected_declaration_forms_resolve_one_scoped_object_per_request`, `tests/unit/extensions/test_di.py::test_di_end_to_end_request_lifecycle`
 - [ ] EXTENSIONS-DI-CONTAINER-05: `wire()` raises `TypeError` on bare `Injected` or `ClassVar[Injected]` annotations without a type argument, and on unresolvable string `Injected[...]` annotations including aliases. Evidence: `tests/unit/extensions/test_di.py::test_wire_rejects_an_injected_annotation_without_a_type`, `tests/unit/extensions/test_di.py::test_wire_rejects_an_unresolvable_injected_annotation_even_through_an_alias`
 - [ ] EXTENSIONS-DI-CONTAINER-06: `_bind_injected_descriptors()` leaves unresolvable annotations unrelated to `Injected` untouched. Evidence: `tests/unit/extensions/test_di.py::test_binding_skips_an_unresolvable_annotation_that_is_not_injected`
@@ -648,9 +648,9 @@ Docs: `docs/extensions.md` "Public API"; `docs/extensions.md` "`Injected[T]`"
 - [ ] EXTENSIONS-DI-DESCRIPTOR-03: Accessing `Injected()` with no resolved `service_type` inside an active scope raises `TypeError` mentioning `no resolved service type`. Evidence: `tests/unit/extensions/test_di.py::test_unannotated_injected_descriptor_raises_type_error`
 - [ ] EXTENSIONS-DI-DESCRIPTOR-04: Accessing an `Injected` descriptor when `current_scope` is `None` raises `RuntimeError` mentioning `outside of an active request scope`. Evidence: `tests/unit/extensions/test_di.py::test_injected_descriptor_outside_scope_raises_error`
 - [ ] EXTENSIONS-DI-DESCRIPTOR-05: `Injected[T]` resolves scoped, transient, and singleton lifetimes from `scope.get(T)` according to rodi registrations. Evidence: `tests/unit/extensions/test_di.py::test_di_end_to_end_request_lifecycle`, `tests/unit/extensions/test_di.py::test_transient_lifecycle_injected_fresh`
-- [ ] EXTENSIONS-DI-DESCRIPTOR-06: Accessing `Injected[T]` for an unregistered type without `__injected__` raises `rodi.CannotResolveTypeException`. Evidence: GAP (delegated to scope.get without a unit test asserting CannotResolveTypeException)
+- [ ] EXTENSIONS-DI-DESCRIPTOR-06: Accessing `Injected[T]` for an unregistered type without `__injected__` raises `rodi.CannotResolveTypeException`. Evidence: `tests/unit/extensions/test_di.py::test_di_unregistered_injected_raises_and_injected_protocol_is_cached`
 - [ ] EXTENSIONS-DI-DESCRIPTOR-07: If `service_type` defines a callable `__injected__`, access invokes it within an active scope. Evidence: `tests/unit/extensions/test_tasks.py::test_injected_background_tasks_via_di`
-- [ ] EXTENSIONS-DI-DESCRIPTOR-08: Caching `__injected__` across repeated accesses within one scope and `get_current_scope()` returning `current_scope.get()` are not directly asserted. Evidence: GAP (test_injected_background_tasks_via_di accesses self.tasks once; no test asserts repeat access returns cached object or calls get_current_scope)
+- [ ] EXTENSIONS-DI-DESCRIPTOR-08: `__injected__` is cached across repeated accesses within one scope, and `get_current_scope()` returns the active scope. Evidence: `tests/unit/extensions/test_di.py::test_di_unregistered_injected_raises_and_injected_protocol_is_cached`
 
 ### `src/lettia/extensions/di/middleware.py`
 
@@ -660,7 +660,7 @@ Docs: `docs/extensions.md` "Wiring recipe"; `docs/extensions.md` "Request scope 
 
 - [ ] EXTENSIONS-DI-MIDDLEWARE-01: `DIMiddleware` creates one `ActivationScope` per request, binds `current_scope` and `SCOPE_KEY` on `Context.state`, and isolates scopes across requests. Evidence: `tests/unit/extensions/test_di.py::test_di_end_to_end_request_lifecycle`, `tests/unit/extensions/test_di.py::test_explicit_scope_key_access`
 - [ ] EXTENSIONS-DI-MIDDLEWARE-02: `DIMiddleware` runs `teardown_scope`, resets `current_scope`, and disposes the scope in `finally` on both normal return and unhandled exceptions. Evidence: `tests/unit/extensions/test_di.py::test_di_end_to_end_request_lifecycle`, `tests/unit/extensions/test_di.py::test_scoped_teardown_on_unhandled_exception`
-- [ ] EXTENSIONS-DI-MIDDLEWARE-03: `DIMiddleware` accepts a pre-built `rodi.Services` provider and exposes the underlying provider via `.provider`. Evidence: GAP (no test constructs DIMiddleware with rodi.Services or reads .provider)
+- [ ] EXTENSIONS-DI-MIDDLEWARE-03: `DIMiddleware` accepts a pre-built `rodi.Services` provider and exposes the underlying provider via `.provider`. Evidence: `tests/unit/extensions/test_di.py::test_di_exports_container_caching_chaining_and_prebuilt_provider`
 
 ### `src/lettia/extensions/di/teardown.py`
 
@@ -704,7 +704,7 @@ Docs: `docs/openapi.md` "Interactive docs"; `docs/openapi.md` "Pinned versions a
 - [ ] EXTENSIONS-DOCS-PAGES-02: CDN pages load only version-pinned external assets with `sha384-...` `integrity` and `crossorigin="anonymous"`. Evidence: `tests/unit/extensions/test_docs.py::test_cdn_page_pins_and_checks_every_external_file`
 - [ ] EXTENSIONS-DOCS-PAGES-03: Hostile `title`, `openapi_url`, `favicon`, and U+2028/U+2029 line separators are escaped so no extra HTML elements are injected and script strings cannot break. Evidence: `tests/unit/extensions/test_docs.py::test_hostile_title_and_urls_add_no_elements_to_the_page`, `tests/unit/extensions/test_docs.py::test_line_separators_cannot_end_a_script_string`
 - [ ] EXTENSIONS-DOCS-PAGES-04: Scalar sets `withDefaultFonts: false` and applies `forceDarkModeState`/`hideDarkModeToggle` for non-`auto` themes; Swagger UI sets `validatorUrl: null`. Evidence: `tests/unit/extensions/test_docs.py::test_scalar_page_reads_the_document_and_the_theme`, `tests/unit/extensions/test_docs.py::test_scalar_page_leaves_the_mode_to_the_browser_on_auto`, `tests/unit/extensions/test_docs.py::test_swagger_page_disables_the_remote_validator`
-- [ ] EXTENSIONS-DOCS-PAGES-05: `swagger_ui_page` and `redoc_page` embed the selected `light` or `dark` theme behavior into their generated script. Evidence: GAP (no test asserts light or dark theme output for swagger or redoc)
+- [ ] EXTENSIONS-DOCS-PAGES-05: `swagger_ui_page` and `redoc_page` embed the selected `light` or `dark` theme behavior into their generated script. Evidence: `tests/unit/extensions/test_docs.py::test_swagger_and_redoc_pages_embed_selected_light_or_dark_theme`
 
 ### `src/lettia/extensions/ratelimit/__init__.py`
 
@@ -805,7 +805,7 @@ Docs: `docs/extensions.md` "Server-Sent Events (`lettia.extensions.sse`)"; `docs
 - [ ] EXTENSIONS-SSE-STREAM-06: In debug mode each yielded item is checked and mismatches abort the stream; guards and request decoding run before streaming starts; HEAD returns headers without a body. Evidence: `tests/unit/extensions/test_sse.py::test_event_stream_frames_run_the_debug_check_on_each_item`, `tests/unit/extensions/test_sse.py::test_event_stream_frames_end_the_stream_when_the_check_fails`, `tests/unit/test_contract_encode.py::test_encode_stream_reply_builds_a_watched_streaming_response`, `tests/unit/test_contract_encode.py::test_encode_debug_stream_ends_on_an_item_that_breaks_the_declared_type`, `tests/unit/test_contract_encode.py::test_encode_normal_mode_does_not_check_stream_items`, `tests/integration/test_sse_app.py::test_event_stream_operation_streams_typed_events_through_the_app`, `tests/integration/test_sse_app.py::test_event_stream_operation_refuses_before_streaming`, `tests/integration/test_sse_app.py::test_event_stream_head_has_headers_and_no_body`, `tests/integration/test_sse_app.py::test_event_stream_debug_mode_stops_a_stream_on_a_mismatched_item`, `tests/integration/test_sse_servers.py::test_guards_and_decoding_answer_before_a_stream_starts`, `tests/integration/test_sse_servers.py::test_a_finite_stream_ends_and_head_has_no_body`
 - [ ] EXTENSIONS-SSE-STREAM-07: OpenAPI represents `EventStream[T]` as `text/event-stream` with `{"type": "string"}` and `x-lettia-item-schema`. Evidence: `tests/unit/test_openapi.py::test_stream_response_is_text_with_the_decoded_event_schema_as_extension`
 - [ ] EXTENSIONS-SSE-STREAM-08: Core `event_stream()` returns a watched 200 SSE `Response` with `cache-control: no-cache` and `x-accel-buffering: no`. Evidence: `tests/unit/extensions/test_sse.py::test_event_stream_helper_returns_a_watched_event_stream_response`
-- [ ] EXTENSIONS-SSE-STREAM-09: Background tasks queued by the request start only after a finite `EventStream` completes normally. Evidence: GAP (no test combines EventStream with BackgroundTasks)
+- [ ] EXTENSIONS-SSE-STREAM-09: Background tasks queued by the request start only after a finite `EventStream` completes normally. Evidence: `tests/unit/extensions/test_sse.py::test_background_tasks_start_only_after_finite_event_stream_completes`
 
 ### `src/lettia/extensions/staticfiles/__init__.py`
 
@@ -814,7 +814,7 @@ Responsibility: Static files serving extension for lettia.
 Docs: `docs/extensions.md` "Static files (`lettia.extensions.staticfiles`)"
 
 - [ ] EXTENSIONS-STATICFILES-INIT-01: `lettia.extensions.staticfiles` exports `StaticFiles` and `parse_range_header`. Evidence: `tests/unit/extensions/test_staticfiles.py::test_parse_range_header_unit`, `tests/unit/extensions/test_staticfiles.py::test_serve_file_returns_200_and_mime_type`
-- [ ] EXTENSIONS-STATICFILES-INIT-02: `lettia.extensions.staticfiles` exports `ByteRange` via `__all__`. Evidence: GAP (test_staticfiles.py uses the return value of parse_range_header without importing ByteRange directly)
+- [ ] EXTENSIONS-STATICFILES-INIT-02: `lettia.extensions.staticfiles` exports `ByteRange` via `__all__`. Evidence: `tests/unit/extensions/test_staticfiles.py::test_staticfiles_exports_byte_range_handles_repeated_inm_and_large_range`
 
 ### `src/lettia/extensions/staticfiles/files.py`
 
@@ -832,7 +832,7 @@ Docs: `docs/extensions.md` "Mounting"; `docs/extensions.md` "Options"; `docs/ext
 - [ ] EXTENSIONS-STATICFILES-FILES-08: 200 responses include `Accept-Ranges`, weak `ETag`, `Last-Modified`, `Content-Length`, and `Content-Type` with `; charset=utf-8` for text/js/json/xml. Evidence: `tests/unit/extensions/test_staticfiles.py::test_serve_file_returns_200_and_mime_type`
 - [ ] EXTENSIONS-STATICFILES-FILES-09: 200 responses carry `Cache-Control: public, max-age=3600` by default and omit it when `cache_control=None`. Evidence: `tests/unit/extensions/test_staticfiles.py::test_cache_control_is_sent_unless_disabled`
 - [ ] EXTENSIONS-STATICFILES-FILES-10: `If-None-Match` accepts tag lists, weak comparison ignoring `W/`, and `*` to return 304 while ignoring `If-Modified-Since`; `If-Modified-Since` matching mtime returns 304. Evidence: `tests/unit/extensions/test_staticfiles.py::test_http_caching_etag_and_if_none_match`, `tests/unit/extensions/test_staticfiles.py::test_if_none_match_accepts_lists_weak_tags_and_star`, `tests/unit/extensions/test_staticfiles.py::test_if_modified_since_is_ignored_when_if_none_match_is_present`
-- [ ] EXTENSIONS-STATICFILES-FILES-11: Repeated `If-None-Match` headers and streamed 206 ranges `>= chunk_size_bytes` are not directly tested. Evidence: GAP (no test sends repeated If-None-Match headers or a 206 range >= chunk_size_bytes)
+- [ ] EXTENSIONS-STATICFILES-FILES-11: Repeated `If-None-Match` headers match across headers for `304`, and `206` ranges `>= chunk_size_bytes` stream across chunks. Evidence: `tests/unit/extensions/test_staticfiles.py::test_staticfiles_exports_byte_range_handles_repeated_inm_and_large_range`
 - [ ] EXTENSIONS-STATICFILES-FILES-12: Valid single `Range` returns 206 with `Content-Range` and `Content-Length`, and unsatisfiable `Range` returns 416 with `Content-Range: bytes */{size}`. Evidence: `tests/unit/extensions/test_staticfiles.py::test_range_request_partial_content_returns_206`, `tests/unit/extensions/test_staticfiles.py::test_range_request_unsatisfiable_returns_416`
 - [ ] EXTENSIONS-STATICFILES-FILES-13: Non-GET/HEAD requests are 405 with `Allow: GET, HEAD` and HEAD responses carry no body. Evidence: `tests/unit/extensions/test_staticfiles.py::test_static_files_refuse_other_methods_and_answer_head_without_a_body`
 - [ ] EXTENSIONS-STATICFILES-FILES-14: An unparsable `If-Modified-Since`, or one older than the file's mtime, serves the file with 200. Evidence: `tests/unit/extensions/test_staticfiles.py::test_unparsable_or_older_if_modified_since_serves_the_file`
@@ -855,7 +855,7 @@ Responsibility: Lightweight in-process background tasks extension for Lettia.
 Docs: `docs/extensions.md` "Public API"
 
 - [ ] EXTENSIONS-TASKS-INIT-01: `lettia.extensions.tasks` exports `BackgroundTasks` and `BackgroundTasksMiddleware`. Evidence: `tests/unit/extensions/test_tasks.py::test_async_background_task_executes`
-- [ ] EXTENSIONS-TASKS-INIT-02: `lettia.extensions.tasks` exports `TASKS_KEY` via `__all__`. Evidence: GAP (verified in __init__.py __all__, no test imports TASKS_KEY from lettia.extensions.tasks)
+- [ ] EXTENSIONS-TASKS-INIT-02: `lettia.extensions.tasks` exports `TASKS_KEY` via `__all__`. Evidence: `tests/unit/extensions/test_tasks.py::test_tasks_exports_manager_chaining_len_bool_and_injected_outside_request`
 
 ### `src/lettia/extensions/tasks/manager.py`
 
@@ -864,10 +864,10 @@ Responsibility: BackgroundTasks collection and Context resolution.
 Docs: `docs/extensions.md` "Public API"; `docs/extensions.md` "Semantics"
 
 - [ ] EXTENSIONS-TASKS-MANAGER-01: `add_task` queues tasks for sequential FIFO execution. Evidence: `tests/unit/extensions/test_tasks.py::test_tasks_run_in_fifo_order`
-- [ ] EXTENSIONS-TASKS-MANAGER-02: `add_task` returns `self` for chaining, and `len(tasks)` / `bool(tasks)` reflect the queued task count. Evidence: GAP (no test asserts the return value of add_task or calls len directly)
+- [ ] EXTENSIONS-TASKS-MANAGER-02: `add_task` returns `self` for chaining, and `len(tasks)` / `bool(tasks)` reflect the queued task count. Evidence: `tests/unit/extensions/test_tasks.py::test_tasks_exports_manager_chaining_len_bool_and_injected_outside_request`
 - [ ] EXTENSIONS-TASKS-MANAGER-03: `BackgroundTasks.of(c)` returns the request's `BackgroundTasks` instance or raises `RuntimeError` mentioning `BackgroundTasksMiddleware` when missing. Evidence: `tests/unit/extensions/test_tasks.py::test_async_background_task_executes`, `tests/unit/extensions/test_tasks.py::test_missing_middleware_raises_error`
 - [ ] EXTENSIONS-TASKS-MANAGER-04: `BackgroundTasks.__injected__()` resolves the active request's collection via `Injected[BackgroundTasks]` and resolves to the running task's own batch inside a task. Evidence: `tests/unit/extensions/test_tasks.py::test_injected_background_tasks_via_di`, `tests/unit/extensions/test_tasks.py::test_a_running_task_can_queue_more_tasks_on_its_own_batch`
-- [ ] EXTENSIONS-TASKS-MANAGER-05: Calling `BackgroundTasks.__injected__()` outside an active request or task raises `RuntimeError` mentioning `BackgroundTasksMiddleware`. Evidence: GAP (no test calls __injected__ directly when current_tasks is None)
+- [ ] EXTENSIONS-TASKS-MANAGER-05: Calling `BackgroundTasks.__injected__()` outside an active request or task raises `RuntimeError` mentioning `BackgroundTasksMiddleware`. Evidence: `tests/unit/extensions/test_tasks.py::test_tasks_exports_manager_chaining_len_bool_and_injected_outside_request`
 
 ### `src/lettia/extensions/tasks/middleware.py`
 
@@ -876,12 +876,12 @@ Responsibility: Middleware managing BackgroundTasks lifecycle and background exe
 Docs: `docs/extensions.md` "Wiring recipe"; `docs/extensions.md` "Semantics"; `docs/extensions.md` "Shutdown drain"
 
 - [ ] EXTENSIONS-TASKS-MIDDLEWARE-01: Passing `app` to `BackgroundTasksMiddleware(app)` registers `drain` on `app.on_shutdown`, draining active batches before lifespan context cleanup. Evidence: `tests/unit/extensions/test_tasks.py::test_lifespan_shutdown_drains_tasks`, `tests/unit/extensions/test_tasks.py::test_shutdown_drains_tasks_before_lifespan_resources_close`
-- [ ] EXTENSIONS-TASKS-MIDDLEWARE-02: Calling `.attach(app)` on a separately constructed `BackgroundTasksMiddleware()` and elapsing `drain()` timeout without cancelling or raising are not directly tested. Evidence: GAP (no test calls attach standalone or lets drain timeout elapse)
+- [ ] EXTENSIONS-TASKS-MIDDLEWARE-02: Calling `.attach(app)` on a separately constructed `BackgroundTasksMiddleware()` attaches shutdown draining, and elapsing `drain()` timeout returns without cancelling or raising. Evidence: `tests/unit/extensions/test_tasks.py::test_tasks_attach_drain_timeout_and_empty_batch_stream_queuing`
 - [ ] EXTENSIONS-TASKS-MIDDLEWARE-03: A batch starts only after the full response is sent and any stream is closed, never when send/stream fails, the request is cancelled, or an outer middleware replaces the response, and isolates concurrent requests to their own batches. Evidence: `tests/unit/extensions/test_tasks.py::test_tasks_start_only_after_the_response_was_sent`, `tests/unit/extensions/test_tasks.py::test_tasks_do_not_start_when_the_response_fails`, `tests/unit/extensions/test_tasks.py::test_tasks_do_not_start_when_the_request_is_cancelled_while_sending`, `tests/unit/extensions/test_tasks.py::test_tasks_of_a_replaced_response_do_not_run`, `tests/unit/extensions/test_tasks.py::test_concurrent_requests_start_only_their_own_batch`
 - [ ] EXTENSIONS-TASKS-MIDDLEWARE-04: Tasks queued before a handler raises still start once the 500 error response is sent. Evidence: `tests/unit/extensions/test_tasks.py::test_tasks_queued_before_a_handler_error_run_once_the_500_is_sent`
 - [ ] EXTENSIONS-TASKS-MIDDLEWARE-05: `BackgroundTasksMiddleware` preserves an existing `response.after_send`, running it first and still starting the batch if it raises `Exception`, while aborting if cancelled. Evidence: `tests/unit/extensions/test_tasks.py::test_tasks_run_after_an_existing_after_send_callback`, `tests/unit/extensions/test_tasks.py::test_tasks_still_start_when_the_previous_callback_raises`, `tests/unit/extensions/test_tasks.py::test_tasks_do_not_start_when_the_previous_callback_is_cancelled`
 - [ ] EXTENSIONS-TASKS-MIDDLEWARE-06: Background tasks run after DI scope teardown and raise `RuntimeError` if they access `Injected` attributes. Evidence: `tests/unit/extensions/test_tasks.py::test_tasks_run_after_scope_teardown_and_cannot_use_injected`
-- [ ] EXTENSIONS-TASKS-MIDDLEWARE-07: Tasks queued only inside a streaming response body when the batch was empty at handler return do not start. Evidence: GAP (no test queues tasks from inside a streaming body)
+- [ ] EXTENSIONS-TASKS-MIDDLEWARE-07: Tasks queued only inside a streaming response body when the batch was empty at handler return do not start. Evidence: `tests/unit/extensions/test_tasks.py::test_tasks_attach_drain_timeout_and_empty_batch_stream_queuing`
 
 ### `src/lettia/extensions/tasks/task.py`
 

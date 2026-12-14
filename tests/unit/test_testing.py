@@ -306,3 +306,55 @@ async def test_test_client_can_disable_lifespan_for_third_party_asgi_apps() -> N
 
     assert (res.status_code, res.text) == (200, "raw")
     assert seen_scopes == ["http"]
+
+
+def test_testing_unknown_attribute_raises_attribute_error() -> None:
+    import lettia.testing as testing_mod
+
+    with pytest.raises(AttributeError, match="no_such_symbol"):
+        testing_mod.no_such_symbol  # type: ignore[attr-defined]  # noqa: B018
+
+
+async def test_test_client_raises_on_shutdown_failure_and_silent_lifespan_exit() -> (
+    None
+):
+    from collections.abc import MutableMapping
+    from typing import Any
+
+    from lettia.core import Receive, Send
+
+    app = build_app()
+
+    async def bad_shutdown() -> None:
+        raise RuntimeError("cleanup boom")
+
+    app.on_shutdown(bad_shutdown)
+
+    with pytest.raises(RuntimeError, match="cleanup boom"):
+        async with TestClient(app):
+            pass
+
+    async def silent_app(
+        scope: MutableMapping[str, Any], receive: Receive, send: Send
+    ) -> None:
+        return None
+
+    with pytest.raises(RuntimeError, match="without answering the lifespan"):
+        async with TestClient(silent_app):
+            pass
+
+
+async def test_make_context_sets_scheme_url_and_allows_large_bodies() -> None:
+    big = b"x" * (6 * 1024 * 1024)
+    c = make_context(
+        method="POST",
+        path="/upload",
+        headers={"host": "api.example.com"},
+        query="v=1",
+        scheme="https",
+        body=big,
+    )
+
+    assert c.request.scheme == "https"
+    assert c.request.url == "https://api.example.com/upload?v=1"
+    assert len(await c.request.body()) == 6 * 1024 * 1024

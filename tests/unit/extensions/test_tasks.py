@@ -719,3 +719,72 @@ async def test_shutdown_drains_tasks_before_lifespan_resources_close() -> None:
         assert resp.status_code == 202
 
     assert log == ["open", "task-done", "close"]
+
+
+def test_tasks_exports_manager_chaining_len_bool_and_injected_outside_request() -> None:
+    import lettia.extensions.tasks as tasks_mod
+
+    assert "TASKS_KEY" in tasks_mod.__all__
+    assert tasks_mod.TASKS_KEY is not None
+
+    tasks = BackgroundTasks()
+    assert not tasks
+    assert len(tasks) == 0
+
+    ret = tasks.add_task(lambda: None)
+    assert ret is tasks
+    assert bool(tasks) is True
+    assert len(tasks) == 1
+
+    with pytest.raises(RuntimeError, match="BackgroundTasksMiddleware"):
+        BackgroundTasks.__injected__()
+
+
+async def test_tasks_attach_drain_timeout_and_empty_batch_stream_queuing() -> None:
+    from collections.abc import AsyncIterator
+
+    from lettia.core import Context as CoreContext
+
+    app = App()
+    mw = BackgroundTasksMiddleware()
+    mw.attach(app)
+    app.use(mw)
+
+    started = asyncio.Event()
+    finished = asyncio.Event()
+    late_ran: list[str] = []
+
+    async def slow_task() -> None:
+        started.set()
+        await asyncio.sleep(0.3)
+        finished.set()
+
+    async def start_slow(c: CoreContext) -> Response:
+        BackgroundTasks.of(c).add_task(slow_task)
+        return c.text(202, "queued")
+
+    async def stream_late_queue(c: CoreContext) -> Response:
+        tasks = BackgroundTasks.of(c)
+
+        async def gen() -> AsyncIterator[bytes]:
+            yield b"chunk"
+            # Batch was empty at handler return, so task queued mid-stream does not run.
+            tasks.add_task(lambda: late_ran.append("should-not-run"))
+
+        return c.stream(200, gen(), "text/plain")
+
+    app.post("/slow", start_slow)
+    app.get("/late", stream_late_queue)
+
+    async with TestClient(app) as client:
+        r_late = await client.get("/late")
+        assert r_late.text == "chunk"
+        assert late_ran == []
+
+        r_slow = await client.post("/slow")
+        assert r_slow.status_code == 202
+        await asyncio.wait_for(started.wait(), timeout=2.0)
+        # Drain with very short timeout returns cleanly without cancelling slow_task.
+        await mw.drain(timeout_sec=0.02)
+        assert not finished.is_set()
+        await asyncio.wait_for(finished.wait(), timeout=2.0)

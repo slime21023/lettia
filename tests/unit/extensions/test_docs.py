@@ -466,3 +466,14 @@ def test_a_remote_favicon_is_rejected_with_local_assets(tmp_path: Path) -> None:
 async def test_assets_routes_exist_only_with_assets() -> None:
     async with client(docs_app()) as http:
         assert (await http.get("/docs/assets/standalone.js")).status_code == 404
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_swagger_and_redoc_pages_embed_selected_light_or_dark_theme(
+    theme: pages.Theme,
+) -> None:
+    swagger_html = pages.swagger_ui_page("/openapi.json", "API", theme=theme)
+    redoc_html = pages.redoc_page("/openapi.json", "API", theme=theme)
+
+    assert f'var theme = "{theme}";' in swagger_html
+    assert f'var theme = "{theme}";' in redoc_html

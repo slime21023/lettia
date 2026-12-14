@@ -385,3 +385,50 @@ def test_event_stream_helper_returns_a_watched_event_stream_response() -> None:
     assert response.watch_disconnect is True
     assert response.headers["content-type"] == "text/event-stream"
     assert response.headers["cache-control"] == "no-cache"
+
+
+async def test_background_tasks_start_only_after_finite_event_stream_completes() -> (
+    None
+):
+    from collections.abc import AsyncIterator
+    from typing import Protocol, override
+
+    import msgspec
+
+    from lettia import App, Context, op, public
+    from lettia.extensions.sse import EventStream
+    from lettia.extensions.tasks import BackgroundTasks, BackgroundTasksMiddleware
+    from lettia.testing import TestClient
+
+    class Item(msgspec.Struct):
+        n: int
+
+    events_log: list[str] = []
+
+    class StreamApi(Protocol):
+        @op.get("/stream", guard=public)
+        async def stream(self, c: Context[None], req: None) -> EventStream[Item]: ...
+
+    class StreamService(StreamApi):
+        @override
+        async def stream(self, c: Context[None], req: None) -> EventStream[Item]:
+            BackgroundTasks.of(c).add_task(lambda: events_log.append("bg-task"))
+
+            async def gen() -> AsyncIterator[ServerSentEvent[Item]]:
+                events_log.append("emit-1")
+                yield ServerSentEvent(Item(1))
+                events_log.append("emit-2")
+                yield ServerSentEvent(Item(2))
+                events_log.append("stream-end")
+
+            return EventStream(gen())
+
+    app = App()
+    app.use(BackgroundTasksMiddleware(app))
+    app.mount(StreamService())
+
+    async with TestClient(app) as client:
+        res = await client.get("/stream")
+
+    assert res.status_code == 200
+    assert events_log == ["emit-1", "emit-2", "stream-end", "bg-task"]
