@@ -254,3 +254,32 @@ async def test_cors_wildcard_origin_does_not_vary_on_origin() -> None:
 
     assert res.headers["access-control-allow-origin"] == "*"
     assert "vary" not in res.headers
+
+
+async def test_cors_middleware_does_not_run_on_websocket_routes() -> None:
+    from lettia.core import WebSocket
+    from lettia.testing import TestClient
+
+    app = App()
+    app.use(cors(allow_origins=["https://example.com"]))
+
+    async def ws_echo(ws: WebSocket) -> None:
+        await ws.accept()
+        await ws.send_text("ok")
+        await ws.close()
+
+    app.websocket("/ws", ws_echo)
+
+    async with TestClient(app) as client:
+        async with client.websocket_connect(
+            "/ws", headers={"origin": "https://example.com"}
+        ) as ws:
+            assert ws.accepted
+            assert await ws.receive_text() == "ok"
+        async with client.websocket_connect(
+            "/missing-ws", headers={"origin": "https://example.com"}
+        ) as denied:
+            assert not denied.accepted
+            assert denied.response_status == 404
+            header_names = {k.lower() for k, _ in denied.response_headers}
+            assert b"access-control-allow-origin" not in header_names

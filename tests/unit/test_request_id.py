@@ -130,3 +130,33 @@ async def test_request_id_header_appears_once_even_if_the_handler_sets_one() -> 
 
 async def ok(c: Context) -> Response:
     return c.text(200, "ok")
+
+
+async def test_request_id_middleware_does_not_run_on_websocket_routes() -> None:
+    from lettia.core import WebSocket
+    from lettia.testing import TestClient
+
+    seen_state: list[dict[object, object]] = []
+
+    app = App()
+    app.use(request_id(generate=lambda: "req-1"))
+
+    async def ws_echo(ws: WebSocket) -> None:
+        await ws.accept()
+        seen_state.append(dict(ws.state))
+        await ws.send_text("ok")
+        await ws.close()
+
+    app.websocket("/ws", ws_echo)
+
+    async with TestClient(app) as client:
+        async with client.websocket_connect("/ws") as ws:
+            assert ws.accepted
+            assert await ws.receive_text() == "ok"
+        async with client.websocket_connect("/missing-ws") as denied:
+            assert not denied.accepted
+            assert denied.response_status == 404
+            header_names = {k.lower() for k, _ in denied.response_headers}
+            assert b"x-request-id" not in header_names
+
+    assert seen_state == [{}]

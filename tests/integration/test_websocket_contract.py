@@ -1,7 +1,7 @@
 """Integration tests for Contract-layer WebSocket routes and Pre-Handshake Guards."""
 
 import asyncio
-from typing import Any, override
+from typing import Any, Protocol, override
 
 import msgspec
 import pytest
@@ -233,3 +233,34 @@ def test_contract_websocket_missing_return_annotation_rejected() -> None:
         match="return annotation is missing; a WebSocket operation must return None",
     ):
         app.build()
+
+
+async def test_contract_websocket_shares_state_between_context_and_socket() -> None:
+    from lettia.core import Key
+
+    marker: Key[str] = Key("marker")
+    seen: list[tuple[bool, str, object]] = []
+
+    class StateApi(Protocol):
+        @op.websocket("/state-ws", guard=public)
+        async def state_ws(self, c: Context[None], ws: WebSocket) -> None: ...
+
+    class StateService(StateApi):
+        @override
+        async def state_ws(self, c: Context[None], ws: WebSocket) -> None:
+            await ws.accept()
+            marker.set(c, "from-context")
+            ws.state["raw"] = 42
+            seen.append((c.state is ws.state, str(ws.state[marker]), c.state["raw"]))
+            await ws.send_text(str(ws.state[marker]))
+            await ws.close()
+
+    app = App()
+    app.mount(StateService())
+
+    async with TestClient(app) as client:
+        async with client.websocket_connect("/state-ws") as ws:
+            assert ws.accepted
+            assert await ws.receive_text() == "from-context"
+
+    assert seen == [(True, "from-context", 42)]

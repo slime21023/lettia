@@ -1,5 +1,6 @@
 """Unit tests for core WebSocket connection, routing, and lifecycle."""
 
+import asyncio
 import logging
 from typing import Any
 
@@ -587,3 +588,105 @@ async def test_websocket_iter_bytes_and_iter_json_end_on_disconnect() -> None:
     assert [m async for m in sock_b.iter_json(ChatMessage)] == [
         ChatMessage(user="u", content="c")
     ]
+
+
+async def test_websocket_test_session_forwards_sequence_headers_and_client_scope() -> (
+    None
+):
+    observed_headers: list[str] = []
+    observed_client: list[tuple[str, int] | None] = []
+
+    app = App()
+
+    async def inspect_ws(ws: WebSocket) -> None:
+        await ws.accept()
+        observed_headers.extend(ws.headers.get_all("x-tag"))
+        observed_client.append(ws.scope.get("client"))
+        await ws.close()
+
+    app.websocket("/inspect", inspect_ws)
+
+    async with TestClient(app) as client:
+        async with client.websocket_connect(
+            "/inspect", headers=[("X-Tag", "one"), ("X-Tag", "two")]
+        ) as ws:
+            assert ws.accepted
+
+    assert observed_headers == ["one", "two"]
+    assert observed_client == [("testclient", 50000)]
+
+
+async def test_websocket_test_session_handles_server_close_during_handshake_and_receive() -> (  # noqa: E501
+    None
+):
+    app = App()
+
+    async def reject_handshake(ws: WebSocket) -> None:
+        await ws.close(code=4001, reason="nope")
+
+    async def close_after_accept(ws: WebSocket) -> None:
+        await ws.accept()
+        await ws.close(code=1001, reason="going away")
+
+    app.websocket("/reject", reject_handshake)
+    app.websocket("/close-now", close_after_accept)
+
+    async with TestClient(app) as client:
+        async with client.websocket_connect("/reject") as ws:
+            assert not ws.accepted
+            assert (ws.close_code, ws.close_reason) == (4001, "nope")
+
+        async with client.websocket_connect("/close-now") as ws_text:
+            assert ws_text.accepted
+            with pytest.raises(WebSocketDisconnect) as exc_text:
+                await ws_text.receive_text()
+            assert (exc_text.value.code, exc_text.value.reason) == (1001, "going away")
+            assert (ws_text.close_code, ws_text.close_reason) == (1001, "going away")
+
+        async with client.websocket_connect("/close-now") as ws_bytes:
+            assert ws_bytes.accepted
+            with pytest.raises(WebSocketDisconnect) as exc_bytes:
+                await ws_bytes.receive_bytes()
+            assert (exc_bytes.value.code, exc_bytes.value.reason) == (
+                1001,
+                "going away",
+            )
+
+        async with client.websocket_connect("/close-now") as ws_json:
+            assert ws_json.accepted
+            with pytest.raises(WebSocketDisconnect) as exc_json:
+                await ws_json.receive_json()
+            assert (exc_json.value.code, exc_json.value.reason) == (1001, "going away")
+
+
+async def test_websocket_test_session_cancels_hanging_app_task_on_exit_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import lettia.testing.client as client_mod
+
+    cancelled = asyncio.Event()
+
+    app = App()
+
+    async def hang_forever(ws: WebSocket) -> None:
+        await ws.accept()
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    app.websocket("/hang", hang_forever)
+
+    real_wait_for = asyncio.wait_for
+
+    async def fast_wait_for(awaitable: Any, **_kwargs: Any) -> Any:
+        return await real_wait_for(awaitable, timeout=0.05)
+
+    monkeypatch.setattr(client_mod.asyncio, "wait_for", fast_wait_for)
+
+    async with TestClient(app) as client:
+        async with client.websocket_connect("/hang") as ws:
+            assert ws.accepted
+
+    await asyncio.wait_for(cancelled.wait(), timeout=2.0)
