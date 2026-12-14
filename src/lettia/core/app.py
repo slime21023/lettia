@@ -417,7 +417,10 @@ class App(_Routes):
 
         async def dispatch(c: Context) -> Response:
             request = c.request
-            result = router.match(request.method, request.raw_path)
+            raw_path = request.raw_path
+            if request.root_path:
+                raw_path = strip_raw_prefix(raw_path, encode_prefix(request.root_path))
+            result = router.match(request.method, raw_path)
             try:
                 if isinstance(result, Matched):
                     c.path_params = result.path_params
@@ -631,9 +634,7 @@ def _can_deny(scope: Scope) -> bool:
 
 def _websocket_app(router: Router) -> _ScopeHandler:
     async def websocket_app(scope: Scope, receive: Receive, send: Send) -> None:
-        raw_path = scope.get("raw_path")
-        if raw_path is None:
-            raw_path = raw_path_from(scope["path"])
+        raw_path = _route_raw_path(scope)
         result = router.match("WEBSOCKET", raw_path)
         if isinstance(result, Matched):
             await _serve_websocket(

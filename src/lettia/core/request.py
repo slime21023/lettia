@@ -28,6 +28,14 @@ def raw_path_from(path: str) -> bytes:
     return quote(path, safe=_PATH_SAFE).encode("ascii")
 
 
+def normalize_root_path(root_path: str) -> str:
+    """Normalize an ASGI ``root_path`` to ``""`` or a leading-slash prefix."""
+    stripped = root_path.rstrip("/")
+    if not stripped:
+        return ""
+    return stripped if stripped.startswith("/") else f"/{stripped}"
+
+
 class RequestHead:
     """Everything known about a request before its body is read.
 
@@ -50,6 +58,7 @@ class RequestHead:
         "method",
         "path",
         "raw_path",
+        "root_path",
     )
 
     def __init__(
@@ -58,6 +67,7 @@ class RequestHead:
         method: str,
         path: str,
         raw_path: bytes | None = None,
+        root_path: str = "",
         query_string: bytes = b"",
         headers: RawHeaders | None = None,
         client: tuple[str, int] | None = None,
@@ -68,6 +78,7 @@ class RequestHead:
         self.method = method
         self.path = path
         self.raw_path = raw_path_from(path) if raw_path is None else raw_path
+        self.root_path = normalize_root_path(root_path)
         self.client = client
         self._query_string = query_string
         self._raw_headers: RawHeaders = [] if headers is None else headers
@@ -163,6 +174,7 @@ class Request(RequestHead):
         path: str,
         body: AsyncIterator[bytes],
         raw_path: bytes | None = None,
+        root_path: str = "",
         query_string: bytes = b"",
         headers: RawHeaders | None = None,
         client: tuple[str, int] | None = None,
@@ -175,6 +187,7 @@ class Request(RequestHead):
             method=method,
             path=path,
             raw_path=raw_path,
+            root_path=root_path,
             query_string=query_string,
             headers=headers,
             client=client,

@@ -28,8 +28,9 @@ with no decorator. Without it, mark tests with `@pytest.mark.asyncio`.
 ## `make_context`
 
 ```python
-make_context(principal=None, *, method="GET", path="/", headers=None,
-             query="", body=b"", path_params=None, scheme="http") -> Context[G]
+make_context(principal=None, *, method="GET", path="/", root_path="",
+             headers=None, query="", body=b"", path_params=None,
+             scheme="http") -> Context[G]
 ```
 
 | Parameter | Type | Default | Meaning |
@@ -37,6 +38,7 @@ make_context(principal=None, *, method="GET", path="/", headers=None,
 | `principal` | `G` | `None` | Value for `c.principal`, as a guard would have produced. Positional. |
 | `method` | `str` | `"GET"` | Request method. |
 | `path` | `str` | `"/"` | Request path. |
+| `root_path` | `str` | `""` | Normalized ASGI `root_path` exposed on `c.request.root_path`. |
 | `headers` | `Mapping[str, str] \| None` | `None` | Header names are lower-cased; values are latin-1 encoded. |
 | `query` | `str` | `""` | Raw query string, without `?`. |
 | `body` | `bytes` | `b""` | Served from memory; `await c.request.body()` returns it. |

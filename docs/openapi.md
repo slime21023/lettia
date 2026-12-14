@@ -339,7 +339,7 @@ app = App(title="Shop", docs_url="/docs", docs_ui="swagger")    # Swagger UI
 app = App(title="Shop", docs_url="/docs", docs_ui="redoc")      # Redoc
 ```
 
-`GET /docs` returns an HTML page (`text/html; charset=utf-8`) that loads the viewer from the jsDelivr CDN and points it at `openapi_url` (a custom `openapi_url` is followed automatically). The page title is the app `title`; the title, the URLs and the favicon are escaped so they cannot break out of the page. The page is rendered once, when the route is registered.
+`GET /docs` returns an HTML page (`text/html; charset=utf-8`) that loads the viewer from the jsDelivr CDN and points it at `openapi_url` (a custom `openapi_url` is followed automatically). The page title is the app `title`; the title, the URLs and the favicon are escaped so they cannot break out of the page. When deployed under a non-empty ASGI `root_path` (such as `uvicorn --root-path /api` or `mount_asgi("/api", app)`), `openapi_url`, local `assets`, and same-origin `favicon` paths are automatically prefixed with `request.root_path` (external `http`/`https` favicons are left untouched).
 
 `docs_url`/`docs_ui` call `mount_docs`; use it directly for more options:
 

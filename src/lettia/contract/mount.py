@@ -370,6 +370,7 @@ def _compile_websocket(
             method="GET",
             path=ws.path,
             raw_path=ws.raw_path,
+            root_path=ws.root_path,
             query_string=ws.query_string,
             headers=ws.scope.get("headers", ()),
             client=ws.client,

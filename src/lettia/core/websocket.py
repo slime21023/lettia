@@ -14,7 +14,7 @@ from typing import Any, cast, overload
 import msgspec
 
 from lettia.core.headers import Headers
-from lettia.core.request import raw_path_from
+from lettia.core.request import normalize_root_path, raw_path_from
 from lettia.core.response import Response
 
 type Scope = Mapping[str, Any]
@@ -98,6 +98,11 @@ class WebSocket:
         """Percent-encoded URL path from the ASGI server, or rebuilt from ``path``."""
         raw = self._scope.get("raw_path")
         return cast(bytes, raw) if raw is not None else raw_path_from(self.path)
+
+    @property
+    def root_path(self) -> str:
+        """Normalized ASGI ``root_path`` from the connection scope."""
+        return normalize_root_path(str(self._scope.get("root_path", "")))
 
     @property
     def query_string(self) -> bytes:

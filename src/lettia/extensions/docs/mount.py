@@ -1,6 +1,7 @@
 """``mount_docs``: serve the app's OpenAPI document in an interactive viewer."""
 
 import base64
+import functools
 import hashlib
 from collections.abc import Callable
 from pathlib import Path
@@ -147,17 +148,37 @@ def mount_docs(
     directory = None if assets is None else Path(assets).resolve()
     files = None if directory is None else StaticFiles(directory)
     assets_prefix = None if directory is None else f"{base}/assets"
-    page = _PAGES[provider](
-        openapi_url,
-        app.title if title is None else title,
-        favicon=favicon,
-        theme=theme,
-        assets_prefix=assets_prefix,
-    ).encode()
+    page_title = app.title if title is None else title
+    render = _PAGES[provider]
+
+    @functools.lru_cache(maxsize=16)
+    def render_page(root_path: str) -> bytes:
+        resolved_openapi = f"{root_path}{openapi_url}" if root_path else openapi_url
+        resolved_assets = (
+            None
+            if assets_prefix is None
+            else (f"{root_path}{assets_prefix}" if root_path else assets_prefix)
+        )
+        resolved_favicon = (
+            f"{root_path}{favicon}"
+            if root_path and favicon is not None and favicon.startswith("/")
+            else favicon
+        )
+        return render(
+            resolved_openapi,
+            page_title,
+            favicon=resolved_favicon,
+            theme=theme,
+            assets_prefix=resolved_assets,
+        ).encode()
+
+    default_page = render_page("")
     pairs = [_HTML_TYPE] if assets is None else [_HTML_TYPE, _CSP]
 
     async def serve(c: Context) -> Response:
-        return Response(200, page, MutableHeaders(list(pairs)))
+        root_path = c.request.root_path
+        body = default_page if not root_path else render_page(root_path)
+        return Response(200, body, MutableHeaders(list(pairs)))
 
     app.get(prefix, serve)
     if files is not None and directory is not None:

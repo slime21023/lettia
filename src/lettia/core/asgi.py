@@ -44,6 +44,7 @@ def asgi_app(
             method=scope["method"],
             path=scope["path"],
             raw_path=scope.get("raw_path") or None,
+            root_path=scope.get("root_path", ""),
             query_string=scope.get("query_string", b""),
             headers=scope["headers"],
             client=(client[0], client[1]) if client else None,

@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -77,10 +77,18 @@ def stop(process: subprocess.Popen[bytes]) -> None:
 
 
 @contextmanager
-def serve(name: str, app: str, ready_path: str) -> Iterator[str]:
+def serve(
+    name: str,
+    app: str,
+    ready_path: str,
+    *,
+    extra_args: Sequence[str] = (),
+) -> Iterator[str]:
     """Run ``app`` under server ``name``; yield its base URL once it answers."""
     port = free_port()
     module, command = commands(port, app)[name]
+    if extra_args:
+        command = [*command, *extra_args]
     if importlib.util.find_spec(module) is None:
         pytest.skip(f"{module} is not installed")
 
@@ -96,7 +104,8 @@ def serve(name: str, app: str, ready_path: str) -> Iterator[str]:
                     log.seek(0)
                     pytest.fail(f"{name} exited early:\n{log.read().decode()}")
                 try:
-                    httpx.get(f"{url}{ready_path}", timeout=1)
+                    with httpx.Client(timeout=1, trust_env=False) as probe:
+                        probe.get(f"{url}{ready_path}")
                     break
                 except httpx.TransportError:
                     if time.monotonic() > deadline:

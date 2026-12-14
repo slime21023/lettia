@@ -226,6 +226,7 @@ async def me(c):
 | `headers` | `Headers` | Parsed lazily, cached. |
 | `query` | `QueryParams` | Parsed lazily, cached. |
 | `cookies` | `Mapping[str, str]` | Parsed lazily from all `Cookie` headers, cached. |
+| `root_path` | `str` | Normalized ASGI `root_path` (`""` or `"/prefix"`, no trailing slash). |
 | `scheme` | `str` | `http` or `https` (`ws` / `wss` for a WebSocket guard), from the ASGI scope. |
 | `host` | `str` | The `Host` header, see [URL, scheme and host](#url-scheme-and-host). |
 | `base_url`, `url` | `str` | `{scheme}://{host}/` and the full requested URL. |
@@ -302,8 +303,9 @@ async def where(c: Context) -> Response:
 | `host` | The `Host` header in lower case, port included when sent. A missing or malformed header (spaces, `/`, `@`, a bad port) falls back to the address the server listens on, written without the port when it is the default of the scheme; a Unix socket or an unknown address gives `localhost`. |
 | `base_url` | `{scheme}://{host}/`. |
 | `url` | `{scheme}://{host}`, the raw path exactly as received (`%2F` stays encoded) and `?` plus the query string when there is one. |
+| `root_path` | The ASGI `root_path` normalized without a trailing slash (`""` when empty or `"/"`). When a reverse proxy or `mount_asgi` sets `root_path` (for example `uvicorn --root-path /api`), Lettia routes after stripping a matching `root_path` prefix if the server prepended it, and `lettia.extensions.docs` prefixes its asset and OpenAPI links with `root_path`. |
 
-`root_path` is not part of any of them, and there is no `url_for`.
+`root_path` is not added to `base_url` or `url`, and there is no `url_for`.
 
 **Behind a proxy.** Lettia never reads `Forwarded` or `X-Forwarded-*`. `scheme` and `client` come from the ASGI scope, so let the server rewrite the scope for a proxy you trust:
 
