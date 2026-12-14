@@ -347,6 +347,27 @@ def timing(next_: Handler) -> Handler:
 
 Configuration goes in a factory that returns the middleware (this is how `cors`, `request_id` and `access_log` work).
 
+### Transforming response bodies
+
+To transform a response body in a middleware (whether `bytes` or an `AsyncIterator[bytes]`), use `transform_body` from `lettia.core` instead of replacing `response.body` by hand:
+
+```python
+from collections.abc import AsyncIterator
+from lettia.core import Context, Handler, Response, transform_body
+
+async def upper(chunks: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
+    async for chunk in chunks:
+        yield chunk.upper()
+
+def uppercase(next_: Handler) -> Handler:
+    async def run(c: Context) -> Response:
+        return transform_body(await next_(c), upper)
+    return run
+```
+
+- `transform_body(response, transform)` wraps the body so the original async iterator is always closed via `aclose()` on completion, early break, mid-stream error, `HEAD` requests, or client disconnect.
+- It preserves `watch_disconnect` and any `after_send` callback, removes stale `content-length` headers, and leaves bodiless responses (`None`, `1xx`, `204`, `304`) untouched. Multiple `transform_body` calls compose cleanly.
+
 ### Ordering
 
 - `app.use(*middleware)` adds global middleware; the first one given is the outermost. Calls accumulate: `use(a); use(b, c)` gives `a(b(c(...)))`.

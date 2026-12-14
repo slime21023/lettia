@@ -2,11 +2,13 @@
 
 from collections.abc import AsyncIterator, Callable
 from datetime import datetime
+from typing import Self
 
 from lettia.core.cookies import SameSite, format_set_cookie
 from lettia.core.headers import MutableHeaders
 
 type ResponseBody = bytes | AsyncIterator[bytes] | None
+type BodyTransform = Callable[[AsyncIterator[bytes]], AsyncIterator[bytes]]
 
 
 class Response:
@@ -115,3 +117,71 @@ class Response:
                 samesite=samesite,
             ),
         )
+
+
+async def _aclose_iter(iterator: AsyncIterator[bytes]) -> None:
+    aclose = getattr(iterator, "aclose", None)
+    if aclose is not None:
+        await aclose()
+
+
+async def _bytes_stream(data: bytes) -> AsyncIterator[bytes]:
+    if data:
+        yield data
+
+
+class _TransformedBody:
+    """Async iterator that guarantees both transformed and source iterators close."""
+
+    __slots__ = ("_closed", "_source", "_transform", "_transformed")
+
+    def __init__(self, source: AsyncIterator[bytes], transform: BodyTransform) -> None:
+        self._source = source
+        self._transform = transform
+        self._transformed: AsyncIterator[bytes] | None = None
+        self._closed = False
+
+    def __aiter__(self) -> Self:
+        return self
+
+    async def __anext__(self) -> bytes:
+        if self._closed:
+            raise StopAsyncIteration
+        try:
+            if self._transformed is None:
+                self._transformed = self._transform(self._source)
+            return await anext(self._transformed)
+        except BaseException:
+            await self.aclose()
+            raise
+
+    async def aclose(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        transformed, self._transformed = self._transformed, None
+        try:
+            if transformed is not None:
+                await _aclose_iter(transformed)
+        finally:
+            await _aclose_iter(self._source)
+
+
+def transform_body(response: Response, transform: BodyTransform) -> Response:
+    """Transform ``response.body`` safely for both ``bytes`` and streamed bodies.
+
+    Wraps the body so the original async iterator is always closed via
+    ``aclose()`` on completion, early termination, error, ``HEAD`` requests, or
+    client disconnect. Preserves ``watch_disconnect`` and ``after_send``, and
+    removes any stale ``content-length`` header. Bodiless responses (``None``,
+    ``1xx``, ``204``, ``304``) are returned unchanged.
+    """
+    if not callable(transform):
+        raise TypeError(f"transform must be callable, got {transform!r}")
+    body = response.body
+    if body is None or response.status < 200 or response.status in (204, 304):
+        return response
+    source = _bytes_stream(body) if isinstance(body, bytes) else body
+    response.body = _TransformedBody(source, transform)
+    response.headers.remove("content-length")
+    return response

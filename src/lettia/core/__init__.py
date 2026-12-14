@@ -20,7 +20,7 @@ from lettia.core.key import Key
 from lettia.core.problem import ErrorHandler, problem_response
 from lettia.core.query import QueryParams
 from lettia.core.request import Request, RequestHead
-from lettia.core.response import Response, ResponseBody
+from lettia.core.response import BodyTransform, Response, ResponseBody, transform_body
 from lettia.core.router import Matched, MethodNotAllowed, RouteConflict, Router
 from lettia.core.websocket import (
     WebSocket,
@@ -32,6 +32,7 @@ from lettia.core.websocket import (
 __all__ = [
     "ASGIApp",
     "App",
+    "BodyTransform",
     "ClientDisconnect",
     "Context",
     "ErrorHandler",
@@ -65,4 +66,5 @@ __all__ = [
     "WebSocketState",
     "from_asgi_middleware",
     "problem_response",
+    "transform_body",
 ]
