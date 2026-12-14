@@ -18,7 +18,7 @@ The following table summarizes the four release milestones leading to `1.0.0`:
 | Milestone | Status | Goal | Tracked issues |
 | --- | --- | --- | --- |
 | [v0.6.0 - ASGI Ecosystem Interop](https://github.com/slime21023/lettia/milestone/1) | Completed (`2026-12-14`) | Interoperate cleanly with external ASGI middleware, sub-applications, and reverse-proxy `root_path` deployments. | [#1](https://github.com/slime21023/lettia/issues/1)–[#5](https://github.com/slime21023/lettia/issues/5) |
-| [v0.7.0 - HTTP Streaming & Routing Polish](https://github.com/slime21023/lettia/milestone/2) | Planned | Provide safe streamed-body transformations and opt-in trailing-slash redirects without adding overhead to the fast path. | [#6](https://github.com/slime21023/lettia/issues/6)–[#7](https://github.com/slime21023/lettia/issues/7) |
+| [v0.7.0 - HTTP Streaming & Routing Polish](https://github.com/slime21023/lettia/milestone/2) | Completed (`2026-12-14`) | Provide safe streamed-body transformations and opt-in trailing-slash redirects without adding overhead to the fast path. | [#6](https://github.com/slime21023/lettia/issues/6)–[#7](https://github.com/slime21023/lettia/issues/7) |
 | [v0.8.0 - Verification Zero-Gap & Ecosystem Recipes](https://github.com/slime21023/lettia/milestone/3) | Planned | Close all remaining `GAP` entries in `spec/verification.md` and publish verified observability and deployment recipes. | [#8](https://github.com/slime21023/lettia/issues/8)–[#11](https://github.com/slime21023/lettia/issues/11) |
 | [v1.0.0 - Stable Release](https://github.com/slime21023/lettia/milestone/4) | Planned | Finalize the type-checker compatibility matrix, automate CI benchmark and release gates, freeze the public API, and graduate from Beta to `1.0.0`. | [#12](https://github.com/slime21023/lettia/issues/12)–[#14](https://github.com/slime21023/lettia/issues/14) |
 
@@ -34,7 +34,7 @@ This milestone removes the practical friction points when placing Lettia alongsi
 | [#4](https://github.com/slime21023/lettia/issues/4) | P1 | Expose `root_path` on `RequestHead` and make `lettia.extensions.docs` resolve `openapi_url`, local assets, and same-origin favicons under subpath deployments. |
 | [#5](https://github.com/slime21023/lettia/issues/5) | P2 | Complete WebSocket ASGI edge-case coverage in `WebSocketTestSession` and multi-server integration tests. |
 
-## v0.7.0 — HTTP streaming and routing polish
+## v0.7.0 — HTTP streaming and routing polish (Completed)
 
 This milestone adds two targeted HTTP ergonomics features without altering Lettia's default strict matching or non-streaming performance.
 

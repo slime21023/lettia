@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-14
+
+### Added
+- `lettia.core.transform_body(response, transform)` and `BodyTransform`: composable helper for transforming `bytes` and `AsyncIterator[bytes]` response bodies in middleware. Guarantees `aclose()` on both the transformed and underlying iterators across normal completion, early break, mid-stream errors, `HEAD` requests without iteration, and client disconnects (`watch_disconnect=True`), while preserving `after_send`, stripping stale `content-length` headers, and leaving bodiless responses (`None`, `1xx`, `204`, `304`) untouched.
+- `App(..., redirect_slashes: bool | Literal[307, 308] = False)` on both `lettia.core.App` and `lettia.App`: opt-in trailing-slash redirect (disabled by default with zero fast-path overhead). When enabled, redirects only on 404 when a non-wildcard counterpart route (`/x` <-> `/x/`) matches the same HTTP method, using `307` (default for `True`) or `308`, preserving `root_path`, percent-encoding, and query strings through app middleware, blocking open-redirect/CRLF payloads, and leaving wildcards, `StaticFiles`, and `mount_asgi` untouched.
+
+### Changed
+- Bumped version to `0.7.0`.
+
 ## [0.6.0] - 2026-12-14
 
 ### Added

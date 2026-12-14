@@ -175,7 +175,7 @@ as ratios for one machine, not as guarantees.
 
 ## Status and scope
 
-Version 0.6.0, alpha. Not planned: code generation or importing existing specs,
+Version 0.7.0, alpha. Not planned: code generation or importing existing specs,
 OpenAPI 3.0, pydantic, trio/anyio and sync handlers, content negotiation by `Accept`,
 and a DI container in the core (use `lettia.extensions.di` or construct the
 implementation yourself). See [`docs/index.md`](docs/index.md) for the documentation.
